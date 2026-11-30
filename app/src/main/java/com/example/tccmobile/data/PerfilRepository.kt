@@ -1,11 +1,232 @@
 package com.example.tccmobile.data
 
+import android.content.Context
 import com.example.tccmobile.R
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import org.json.JSONArray
+import org.json.JSONObject
+
+object PerfilRepository {
+
+    suspend fun salvarPerfil(
+        context: Context,
+        nome: String,
+        usuario: String,
+        bio: String
+    ) {
+        val token = SessaoDataStore(context).obterToken()
+
+        if (token.isBlank()) {
+            throw ApiException("Sua sessão expirou. Entre novamente.", 401)
+        }
+
+        val body = JSONObject()
+            .put("nome", nome.trim())
+            .put("username", usuario.trim().removePrefix("@"))
+            .put("descricao", bio.trim())
+
+        ApiClient.request(
+            ApiConfig.API_ENTRE_PANELAS,
+            "usuarios/me",
+            method = "PUT",
+            body = body,
+            token = token
+        )
+    }
+
+    suspend fun salvarDataNascimento(
+        context: Context,
+        dataNascimento: String
+    ) {
+        val token = SessaoDataStore(context).obterToken()
+
+        if (token.isBlank()) {
+            throw ApiException("Sua sessão expirou. Entre novamente.", 401)
+        }
+
+        val body = JSONObject()
+            .put("data_nascimento", dataNascimento.trim())
+
+        ApiClient.request(
+            ApiConfig.API_ENTRE_PANELAS,
+            "usuarios/me",
+            method = "PUT",
+            body = body,
+            token = token
+        )
+    }
+
+    suspend fun carregarPerfilCompleto(context: Context, usuarioId: Long?): PerfilDados {
+        val sessao = SessaoDataStore(context)
+        val token = sessao.obterToken()
+        if (token.isBlank()) throw ApiException("Sua sessão expirou. Entre novamente.", 401)
+
+        val idLogado = sessao.obterIdUsuario()
+        val caminhoPerfil = if (usuarioId == null) "usuarios/me" else "usuarios/$usuarioId"
+        val respostaPerfil = ApiClient.request(ApiConfig.API_ENTRE_PANELAS, caminhoPerfil, token = token)
+        val dadosPerfil = respostaPerfil.optJSONObject("response")?.optJSONObject("usuario")
+            ?: respostaPerfil.optJSONObject("usuario")
+            ?: respostaPerfil.optJSONObject("response")
+            ?: throw ApiException("A API não retornou os dados do perfil.")
+
+        val idPerfil = dadosPerfil.optLong("id").takeIf { it > 0L }
+            ?: usuarioId
+            ?: idLogado
+        if (idPerfil <= 0L) throw ApiException("Não foi possível identificar o usuário do perfil.")
+
+        val receitas = carregarLista(
+            ApiConfig.API_ENTRE_PANELAS,
+            "usuarios/$idPerfil/receitas",
+            "receitas",
+            token
+        ).map { receita ->
+            ReceitaResumo(
+                id = receita.optLong("id"),
+                imagem = R.drawable.frango_ao_limao,
+                titulo = receita.optString("titulo").ifBlank { receita.optString("nome", "Receita") },
+                tempo = formatarTempo(receita.opt("tempo_preparo")),
+                imagemUrl = receita.optString("imagem_url")
+                    .ifBlank { receita.optString("foto_url") }
+                    .ifBlank { receita.optString("imagem") }
+            )
+        }.filter { it.id > 0L }
+
+        val salvos = carregarLista(
+            ApiConfig.API_ENTRE_PANELAS,
+            "usuarios/receitas/salvas/$idPerfil",
+            "receitas",
+            token
+        ).map { receita ->
+            ReceitaResumo(
+                id = receita.optLong("id"),
+                imagem = R.drawable.frango_ao_limao,
+                titulo = receita.optString("titulo").ifBlank { receita.optString("nome", "Receita") },
+                tempo = formatarTempo(receita.opt("tempo_preparo")),
+                imagemUrl = receita.optString("imagem_url")
+                    .ifBlank { receita.optString("foto_url") }
+                    .ifBlank { receita.optString("imagem") }
+            )
+        }.filter { it.id > 0L }
+
+        val comunidades = carregarLista(
+            ApiConfig.API_ENTRE_PANELAS,
+            "usuarios/comunidades/$idPerfil",
+            "comunidade",
+            token
+        ).map { comunidade ->
+            ComunidadeResumo(
+                id = comunidade.optLong("id"),
+                imagem = R.drawable.moqueca_baiana,
+                nome = comunidade.optString("nome").ifBlank { comunidade.optString("titulo", "Comunidade") },
+                membros = formatarContadorPerfil(comunidade.optLong("qtd_membros")),
+                imagemUrl = comunidade.optString("foto_capa")
+                    .ifBlank { comunidade.optString("banner_url") }
+                    .ifBlank { comunidade.optString("imagem_url") }
+            )
+        }.filter { it.id > 0L }
+
+        val perfil = PerfilUsuario(
+            id = idPerfil,
+            nome = dadosPerfil.optString("nome", "Usuário"),
+            usuario = dadosPerfil.optString("username"),
+            bio = dadosPerfil.optString("descricao"),
+            email = dadosPerfil.optString("email"),
+            dataNascimento = dadosPerfil.optString("data_nascimento"),
+            totalReceitas = dadosPerfil.optInt("qtd_receitas", receitas.size),
+            seguidores = formatarContadorPerfil(dadosPerfil.optLong("qtd_seguidores")),
+            totalSeguidores = dadosPerfil.optLong("qtd_seguidores"),
+            seguindo = dadosPerfil.optInt("qtd_seguindo"),
+            seguindoAgora = dadosPerfil.optBoolean("segue_usuario", false),
+            fotoPerfilUrl = dadosPerfil.optString("foto_perfil"),
+            bannerUrl = dadosPerfil.optString("banner_url")
+        )
+
+        return PerfilDados(perfil, receitas, salvos, comunidades)
+    }
+
+    suspend fun alternarSeguir(context: Context, usuarioId: Long, seguindo: Boolean): Boolean {
+        val token = SessaoDataStore(context).obterToken()
+        if (token.isBlank()) throw ApiException("Sua sessão expirou. Entre novamente.", 401)
+
+        if (seguindo) {
+            ApiClient.request(
+                ApiConfig.API_ENTRE_PANELAS,
+                "usuarios/deixar-seguir/$usuarioId",
+                method = "DELETE",
+                token = token
+            )
+            return false
+        }
+
+        ApiClient.request(
+            ApiConfig.API_ENTRE_PANELAS,
+            "usuarios/seguir/$usuarioId",
+            method = "POST",
+            token = token
+        )
+        return true
+    }
+
+    suspend fun enviarDenuncia(
+        context: Context,
+        usuarioId: Long,
+        motivo: String,
+        detalhes: String
+    ) {
+        val token = SessaoDataStore(context).obterToken()
+        if (token.isBlank()) throw ApiException("Sua sessão expirou. Entre novamente.", 401)
+
+        val body = JSONObject()
+            .put("motivo", motivo.trim().take(50))
+            .put("detalhe", detalhes.trim().take(200))
+
+        ApiClient.request(
+            ApiConfig.API_ENTRE_PANELAS,
+            "denuncia/usuario/$usuarioId",
+            method = "POST",
+            body = body,
+            token = token,
+            timeoutMs = 65000
+        )
+    }
+
+    private suspend fun carregarLista(
+        baseUrl: String,
+        path: String,
+        chave: String,
+        token: String
+    ): List<JSONObject> {
+        return try {
+            val resposta = ApiClient.request(baseUrl, path, token = token)
+            val objetoResposta = resposta.optJSONObject("response") ?: resposta
+            val array = objetoResposta.optJSONArray(chave)
+                ?: objetoResposta.optJSONArray("items")
+                ?: objetoResposta.optJSONArray("resultados")
+                ?: JSONArray()
+            buildList {
+                for (i in 0 until array.length()) {
+                    array.optJSONObject(i)?.let { add(it) }
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun formatarTempo(valor: Any?): String {
+        if (valor == null || valor == JSONObject.NULL) return "Tempo não informado"
+        return if (valor is Number) "${valor.toInt()} min" else valor.toString()
+    }
+
+}
+
+fun formatarContadorPerfil(valor: Long): String {
+    return if (valor >= 1000L) {
+        val numero = valor / 1000.0
+        "${if (numero % 1.0 == 0.0) numero.toInt() else String.format("%.1f", numero)}k"
+    } else {
+        valor.toString()
+    }
+}
 
 data class PerfilUsuario(
     val id: Long,
@@ -17,77 +238,23 @@ data class PerfilUsuario(
     val totalReceitas: Int,
     val seguidores: String,
     val seguindo: Int,
-    val seguindoAgora: Boolean = false
+    val seguindoAgora: Boolean = false,
+    val totalSeguidores: Long = 0L,
+    val fotoPerfilUrl: String = "",
+    val bannerUrl: String = ""
 )
 
 data class ComunidadeResumo(
     val id: Long,
     val imagem: Int,
     val nome: String,
-    val membros: String
+    val membros: String,
+    val imagemUrl: String = ""
 )
 
-object PerfilRepository {
-
-    private val _perfilProprio = MutableStateFlow(
-        PerfilUsuario(
-            id = 1L,
-            nome = "Ana Costa",
-            usuario = "anacosta",
-            bio = "Chef caseira apaixonada por comida brasileira. Compartilhando receitas simples e deliciosas.",
-            email = "ana.costa@email.com",
-            dataNascimento = "20/01/2009",
-            totalReceitas = 47,
-            seguidores = "1.2k",
-            seguindo = 389
-        )
-    )
-    val perfilProprio: StateFlow<PerfilUsuario> = _perfilProprio.asStateFlow()
-
-    private val perfisOutros = mapOf(
-        2L to PerfilUsuario(
-            id = 2L,
-            nome = "Pedro Souza",
-            usuario = "pedrosouza",
-            bio = "Amante de doces e confeitaria. Sempre testando receitas novas.",
-            email = "pedro.souza@email.com",
-            dataNascimento = "10/03/1995",
-            totalReceitas = 23,
-            seguidores = "845",
-            seguindo = 120
-        )
-    )
-
-    private val seguidos = mutableSetOf<Long>()
-
-    suspend fun buscarPerfilUsuario(usuarioId: Long): PerfilUsuario {
-        delay(300)
-        val perfil = perfisOutros[usuarioId] ?: perfisOutros.values.first()
-        return perfil.copy(seguindoAgora = perfil.id in seguidos)
-    }
-
-    suspend fun alternarSeguir(usuarioId: Long): Boolean {
-        delay(200)
-        if (!seguidos.remove(usuarioId)) seguidos.add(usuarioId)
-        return usuarioId in seguidos
-    }
-
-    suspend fun enviarDenuncia(usuarioId: Long, motivo: String, detalhes: String) {
-        delay(500)
-    }
-
-    suspend fun salvarPerfil(nome: String, usuario: String, bio: String) {
-        delay(500)
-        _perfilProprio.update { it.copy(nome = nome, usuario = usuario, bio = bio) }
-    }
-
-    suspend fun salvarDataNascimento(dataNascimento: String) {
-        delay(500)
-        _perfilProprio.update { it.copy(dataNascimento = dataNascimento) }
-    }
-
-    fun listarComunidades(): List<ComunidadeResumo> = listOf(
-        ComunidadeResumo(1L, R.drawable.feijoada_completa_tradicional, "Bolos & Confeitaria", "28.7k"),
-        ComunidadeResumo(2L, R.drawable.moqueca_baiana, "Cozinha Brasileira", "45.6k")
-    )
-}
+data class PerfilDados(
+    val perfil: PerfilUsuario,
+    val receitas: List<ReceitaResumo>,
+    val salvos: List<ReceitaResumo>,
+    val comunidades: List<ComunidadeResumo>
+)

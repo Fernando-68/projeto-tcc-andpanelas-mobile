@@ -65,6 +65,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.tccmobile.cadastro.CadastroScreen
 import com.example.tccmobile.data.EmailDataStore
+import com.example.tccmobile.data.AutenticacaoRepository
 import com.example.tccmobile.home.HomeScreen
 import com.example.tccmobile.navigation.Routes
 import com.example.tccmobile.perfil.EditarInformacoesScreen
@@ -73,6 +74,7 @@ import com.example.tccmobile.perfil.PerfilScreen
 import com.example.tccmobile.ui.theme.PlayfairDisplay
 import com.example.tccmobile.ui.theme.TCCMobileTheme
 import kotlinx.coroutines.launch
+import com.example.tccmobile.chefinho.ChefinhoScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -87,16 +89,18 @@ class MainActivity : ComponentActivity() {
                 // NAVEGAÇÃO ENTRE AS QUATRO ÁREAS PRINCIPAIS
 
                 fun navegarParaSecao(rota: String) {
-
                     navController.navigate(rota) {
-
                         popUpTo(Routes.HOME) {
                             saveState = true
                         }
-
                         launchSingleTop = true
                         restoreState = true
                     }
+                }
+
+                fun voltarParaInicio() {
+                    val voltou = navController.popBackStack(Routes.HOME, false)
+                    if (!voltou) navegarParaSecao(Routes.HOME)
                 }
 
                 NavHost(
@@ -279,6 +283,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onAbrirPerfil = {
                                 navController.navigate(Routes.PERFIL)
+                            },
+                                onAbrirChefinho = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
@@ -297,6 +304,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onAbrirGeladeira = {
                                 navegarParaSecao(Routes.GELADEIRA)
+                            },
+                            onAbrirChefinho = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
@@ -312,6 +322,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onAbrirGeladeira = {
                                 navegarParaSecao(Routes.GELADEIRA)
+                            },
+                            onAbrirChefinho = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
@@ -327,6 +340,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onAbrirComunidades = {
                                 navegarParaSecao(Routes.COMUNIDADES)
+                            },
+                            onAbrirChefinho = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
@@ -358,6 +374,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onGeladeiraClick = {
                                 navegarParaSecao(Routes.GELADEIRA)
+                            },
+                            onChefinhoClick = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
@@ -373,7 +392,12 @@ class MainActivity : ComponentActivity() {
                             },
                             onAbrirReceita = { receitaId ->
                                 navController.navigate(Routes.detalheReceita(receitaId))
-                            }
+                            },
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) }
                         )
                     }
 
@@ -391,7 +415,12 @@ class MainActivity : ComponentActivity() {
                             onAbrirConfiguracoes = {},
                             onAbrirReceita = { receitaId ->
                                 navController.navigate(Routes.detalheReceita(receitaId))
-                            }
+                            },
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) }
                         )
                     }
 
@@ -435,6 +464,18 @@ class MainActivity : ComponentActivity() {
                                 }
                             },
                             onReenviarCodigo = {}
+                        )
+                    }
+
+                    composable(Routes.CHEFINHO) {
+                        ChefinhoScreen(
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirReceita = { receitaId ->
+                                navController.navigate(Routes.detalheReceita(receitaId))
+                            }
                         )
                     }
 
@@ -485,6 +526,7 @@ fun LoginScreen(
     var emailFoiValidado by rememberSaveable { mutableStateOf(false) }
 
     var mensagemResultado by rememberSaveable { mutableStateOf("") }
+    var carregandoLogin by rememberSaveable { mutableStateOf(false) }
 
     val emailFocusRequester = remember {
         FocusRequester()
@@ -794,16 +836,23 @@ fun LoginScreen(
                         }
                         else -> {
                             focusManager.clearFocus()
+                            carregandoLogin = true
 
                             coroutineScope.launch {
-
-                                emailDataStore.salvarEmail(email.trim())
-
-                                onLoginSucesso()
+                                try {
+                                    AutenticacaoRepository.entrar(
+                                        context = context,
+                                        email = email.trim(),
+                                        senha = senha
+                                    )
+                                    emailDataStore.salvarEmail(email.trim())
+                                    onLoginSucesso()
+                                } catch (erro: Exception) {
+                                    mensagemResultado = erro.message ?: "Não foi possível entrar na sua conta."
+                                } finally {
+                                    carregandoLogin = false
+                                }
                             }
-
-                            //futuramente chamada para o ViewModel
-                            //ViewModel -> API
                         }
                     }
                 },
@@ -811,6 +860,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
+                enabled = !carregandoLogin,
 
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(
                     18.dp
@@ -828,9 +878,18 @@ fun LoginScreen(
                 )
             ) {
                 Text(
-                    text = "Entrar",
+                    text = if (carregandoLogin) "Entrando..." else "Entrar",
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (mensagemResultado.isNotBlank()) {
+                Text(
+                    text = mensagemResultado,
+                    color = VermelhoErro,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 10.dp)
                 )
             }
 

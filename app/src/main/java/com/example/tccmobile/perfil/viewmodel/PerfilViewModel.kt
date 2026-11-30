@@ -1,12 +1,14 @@
 package com.example.tccmobile.viewmodel
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tccmobile.data.ComunidadeResumo
+import com.example.tccmobile.data.PerfilDados
 import com.example.tccmobile.data.PerfilRepository
+import com.example.tccmobile.data.formatarContadorPerfil
 import com.example.tccmobile.data.PerfilUsuario
 import com.example.tccmobile.data.ReceitaResumo
-import com.example.tccmobile.data.ReceitasRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,8 +37,13 @@ data class PerfilUiState(
     val ehMeuPerfil: Boolean = true,
     val abaSelecionada: AbaPerfil = AbaPerfil.RECEITAS,
     val receitas: List<ReceitaResumo> = emptyList(),
+    val salvos: List<ReceitaResumo> = emptyList(),
     val comunidades: List<ComunidadeResumo> = emptyList(),
-    val denuncia: DenunciaPerfilState = DenunciaPerfilState()
+    val denuncia: DenunciaPerfilState = DenunciaPerfilState(),
+    val carregando: Boolean = true,
+    val erro: String? = null,
+    val processandoSeguir: Boolean = false,
+    val enviandoDenuncia: Boolean = false
 )
 
 class PerfilViewModel : ViewModel() {
@@ -44,22 +51,40 @@ class PerfilViewModel : ViewModel() {
     private val _estado = MutableStateFlow(PerfilUiState())
     val estado: StateFlow<PerfilUiState> = _estado.asStateFlow()
 
-    fun carregar(usuarioId: Long?) {
+    fun carregar(usuarioId: Long?, context: Context) {
         viewModelScope.launch {
             _estado.update {
                 it.copy(
                     ehMeuPerfil = usuarioId == null,
-                    receitas = ReceitasRepository().listarRapidas(),
-                    comunidades = PerfilRepository.listarComunidades()
+                    carregando = true,
+                    erro = null,
+                    perfil = null,
+                    receitas = emptyList(),
+                    salvos = emptyList(),
+                    comunidades = emptyList(),
+                    abaSelecionada = AbaPerfil.RECEITAS
                 )
             }
-            if (usuarioId == null) {
-                PerfilRepository.perfilProprio.collect { perfil ->
-                    _estado.update { it.copy(perfil = perfil) }
+
+            try {
+                val dados: PerfilDados = PerfilRepository.carregarPerfilCompleto(context, usuarioId)
+                _estado.update {
+                    it.copy(
+                        perfil = dados.perfil,
+                        receitas = dados.receitas,
+                        salvos = dados.salvos,
+                        comunidades = dados.comunidades,
+                        carregando = false,
+                        erro = null
+                    )
                 }
-            } else {
-                val perfil = PerfilRepository.buscarPerfilUsuario(usuarioId)
-                _estado.update { it.copy(perfil = perfil) }
+            } catch (erro: Exception) {
+                _estado.update {
+                    it.copy(
+                        carregando = false,
+                        erro = erro.message ?: "Não foi possível carregar este perfil."
+                    )
+                }
             }
         }
     }
@@ -68,16 +93,44 @@ class PerfilViewModel : ViewModel() {
         _estado.update { it.copy(abaSelecionada = aba) }
     }
 
-    fun alternarSeguir() {
-        val perfil = _estado.value.perfil ?: return
+    fun alternarSeguir(context: Context) {
+        val estadoAtual = _estado.value
+        val perfil = estadoAtual.perfil ?: return
+        if (estadoAtual.processandoSeguir || estadoAtual.ehMeuPerfil) return
+
         viewModelScope.launch {
-            val seguindo = PerfilRepository.alternarSeguir(perfil.id)
-            _estado.update { it.copy(perfil = perfil.copy(seguindoAgora = seguindo)) }
+            _estado.update { it.copy(processandoSeguir = true, erro = null) }
+            try {
+                val novoEstado = PerfilRepository.alternarSeguir(
+                    context = context,
+                    usuarioId = perfil.id,
+                    seguindo = perfil.seguindoAgora
+                )
+                _estado.update { atual ->
+                    val perfilAtualizado = atual.perfil ?: return@update atual
+                    val totalSeguidores = (perfilAtualizado.totalSeguidores + if (novoEstado) 1L else -1L).coerceAtLeast(0L)
+                    atual.copy(
+                        perfil = perfilAtualizado.copy(
+                            seguindoAgora = novoEstado,
+                            totalSeguidores = totalSeguidores,
+                            seguidores = formatarContadorPerfil(totalSeguidores)
+                        ),
+                        processandoSeguir = false
+                    )
+                }
+            } catch (erro: Exception) {
+                _estado.update {
+                    it.copy(
+                        processandoSeguir = false,
+                        erro = erro.message ?: "Não foi possível atualizar o status de seguidor."
+                    )
+                }
+            }
         }
     }
 
     fun abrirDenuncia() {
-        _estado.update { it.copy(denuncia = it.denuncia.copy(aberta = true)) }
+        _estado.update { it.copy(denuncia = it.denuncia.copy(aberta = true), erro = null) }
     }
 
     fun fecharDenuncia() {
@@ -92,12 +145,34 @@ class PerfilViewModel : ViewModel() {
         _estado.update { it.copy(denuncia = it.denuncia.copy(detalhes = detalhes)) }
     }
 
-    fun enviarDenuncia() {
-        val estado = _estado.value
-        val perfil = estado.perfil ?: return
+    fun enviarDenuncia(context: Context) {
+        val estadoAtual = _estado.value
+        val perfil = estadoAtual.perfil ?: return
+        if (estadoAtual.enviandoDenuncia) return
+
         viewModelScope.launch {
-            PerfilRepository.enviarDenuncia(perfil.id, estado.denuncia.motivo, estado.denuncia.detalhes)
-            _estado.update { it.copy(denuncia = DenunciaPerfilState(enviada = true)) }
+            _estado.update { it.copy(enviandoDenuncia = true, erro = null) }
+            try {
+                PerfilRepository.enviarDenuncia(
+                    context = context,
+                    usuarioId = perfil.id,
+                    motivo = estadoAtual.denuncia.motivo,
+                    detalhes = estadoAtual.denuncia.detalhes
+                )
+                _estado.update {
+                    it.copy(
+                        enviandoDenuncia = false,
+                        denuncia = DenunciaPerfilState(enviada = true)
+                    )
+                }
+            } catch (erro: Exception) {
+                _estado.update {
+                    it.copy(
+                        enviandoDenuncia = false,
+                        erro = erro.message ?: "Não foi possível enviar a denúncia."
+                    )
+                }
+            }
         }
     }
 }

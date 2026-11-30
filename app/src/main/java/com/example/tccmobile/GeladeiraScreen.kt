@@ -1,14 +1,13 @@
 
 package com.example.tccmobile
 
+//import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-//import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,12 +17,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tccmobile.home.NavegacaoInferiorHome
+import com.example.tccmobile.ui.components.BarraNavegacao
+import com.example.tccmobile.ui.components.TelaNavegacao
 
 @Composable
 fun GeladeiraScreen(
     onAbrirInicio: () -> Unit,
     onAbrirBusca: () -> Unit,
-    onAbrirComunidades: () -> Unit
+    onAbrirComunidades: () -> Unit,
+    onAbrirChefinho: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -52,12 +54,13 @@ fun GeladeiraScreen(
             )
         }
 
-        NavegacaoInferiorHome(
-            telaSelecionada = "Geladeira",
+        BarraNavegacao(
+            telaSelecionada = TelaNavegacao.GELADEIRA,
             onInicioClick = onAbrirInicio,
             onBuscarClick = onAbrirBusca,
             onComunidadesClick = onAbrirComunidades,
-            onGeladeiraClick = {}
+            onGeladeiraClick = {},
+            onChefinhoClick = onAbrirChefinho
         )
     }
 }

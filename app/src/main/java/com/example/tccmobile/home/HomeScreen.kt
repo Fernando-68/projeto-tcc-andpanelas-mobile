@@ -45,8 +45,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tccmobile.R
+import com.example.tccmobile.ui.components.BarraNavegacao
 import com.example.tccmobile.ui.components.ReceitaCard
 import com.example.tccmobile.ui.components.ReceitaMiniCard
+import com.example.tccmobile.ui.components.TelaNavegacao
 import com.example.tccmobile.ui.theme.PlayfairDisplay
 
 private val FundoHome = Color(0xFFFFFCF8)
@@ -62,7 +64,8 @@ fun HomeScreen(
     onAbrirComunidades: () -> Unit,
     onAbrirGeladeira: () -> Unit,
     onVerTodasReceitas: () -> Unit,
-    onAbrirPerfil: () -> Unit
+    onAbrirPerfil: () -> Unit,
+    onAbrirChefinho: () -> Unit
 ) {
 
     val abaSelecionada = remember {
@@ -152,12 +155,13 @@ fun HomeScreen(
 
         // NAVEGAÇÃO INFERIOR FIXA
 
-        NavegacaoInferiorHome(
-            telaSelecionada = "Início",
+        BarraNavegacao(
+            telaSelecionada = TelaNavegacao.INICIO,
             onInicioClick = {},
             onBuscarClick = onAbrirBusca,
             onComunidadesClick = onAbrirComunidades,
-            onGeladeiraClick = onAbrirGeladeira
+            onGeladeiraClick = onAbrirGeladeira,
+            onChefinhoClick = onAbrirChefinho
         )
     }
 }
@@ -242,7 +246,7 @@ private fun CategoriasHome() {
         )
 
         CategoriaItem (
-            imagem = R.drawable.chef_hat,
+            imagem = R.drawable.chat_hat,
             texto = "Chefia",
             corIcone = CinzaHome
         )

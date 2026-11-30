@@ -37,5 +37,7 @@ object Routes {
     const val EDITAR_INFORMACOES = "editar-informacoes"
 
     const val CONFIRMAR_ALTERACAO = "confirmar-alteracao/{email}"
+
+    const val CHEFINHO = "chefinho"
 }
 

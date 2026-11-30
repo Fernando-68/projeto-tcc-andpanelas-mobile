@@ -6,7 +6,8 @@ data class ReceitaResumo(
     val id: Long,
     val imagem: Int,
     val titulo: String,
-    val tempo: String
+    val tempo: String,
+    val imagemUrl: String = ""
 )
 
 class ReceitasRepository {
