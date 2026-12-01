@@ -44,6 +44,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tccmobile.ui.theme.PlayfairDisplay
+import com.example.tccmobile.viewmodel.AutenticacaoViewModel
+import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 
 private val FundoNovaSenha = Color(0xFFFFFCF8)
 private val MarromNovaSenha = Color(0xFF38251A)
@@ -54,9 +59,22 @@ private val TextoNovaSenha = Color(0xFF66564B)
 
 @Composable
 fun NovaSenhaScreen(
+    email: String,
+    codigo: String,
+    autenticacao: AutenticacaoViewModel,
     onVoltar: () -> Unit,
-    onSalvarNovaSenha: (String, String) -> Unit
+    onSucesso: () -> Unit
 ) {
+    val contexto = LocalContext.current
+    val estadoAuth by autenticacao.estado.collectAsState()
+
+    LaunchedEffect(estadoAuth.erro) {
+        estadoAuth.erro?.let {
+            Toast.makeText(contexto, it.mensagem, Toast.LENGTH_LONG).show()
+            autenticacao.limparErro()
+        }
+    }
+
 
     var novaSenha by rememberSaveable {
         mutableStateOf("")
@@ -385,12 +403,13 @@ fun NovaSenhaScreen(
                 tentouSalvar = true
 
                 if (senhaValida && confirmacaoValida) {
-                    onSalvarNovaSenha(
-                        novaSenha,
-                        repetirNovaSenha
-                    )
+                    autenticacao.redefinirSenha(email, codigo, novaSenha) {
+                        Toast.makeText(contexto, "Senha redefinida com sucesso!", Toast.LENGTH_LONG).show()
+                        onSucesso()
+                    }
                 }
             },
+            enabled = !estadoAuth.carregando,
 
             modifier = Modifier
                 .fillMaxWidth()
@@ -562,7 +581,7 @@ private fun validarNovaSenha(senha: String): Boolean {
         !it.isLetterOrDigit() && !it.isWhitespace()
     }
 
-    return senha.length >= 8 &&
+    return senha.length in 8..15 &&
             temMaiuscula &&
             temMinuscula &&
             temNumero &&

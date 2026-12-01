@@ -52,6 +52,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tccmobile.ui.theme.PlayfairDisplay
 import kotlinx.coroutines.delay
+import com.example.tccmobile.viewmodel.AutenticacaoViewModel
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 
 private val FundoCodigo = Color(0xFFFFFCF8)
 private val MarromCodigo = Color(0xFF38251A)
@@ -61,14 +64,13 @@ private val BordaCodigo = Color(0xFFF0E5D2)
 private val TextoCodigo = Color(0xFF66564B)
 private val VermelhoCodigo = Color(0xFFD9534F)
 
-private const val CODIGO_CORRETO = "000000"
 
 @Composable
 fun CodigoRecuperacaoScreen(
     email: String,
+    autenticacao: AutenticacaoViewModel,
     onVoltar: () -> Unit,
-    onVerificarCodigo: (String) -> Unit,
-    onReenviarCodigo: () -> Unit
+    onVerificarCodigo: (String) -> Unit
 ) {
 
     var codigo by rememberSaveable {
@@ -89,6 +91,17 @@ fun CodigoRecuperacaoScreen(
 
     var contagemRegressiva by rememberSaveable {
         mutableStateOf(0)
+    }
+
+    val contexto = LocalContext.current
+    val estadoAuth by autenticacao.estado.collectAsState()
+
+    LaunchedEffect(estadoAuth.erro) {
+        estadoAuth.erro?.let {
+            mensagemErro = it.mensagem
+            mensagemSucesso = ""
+            autenticacao.limparErro()
+        }
     }
 
     val focusRequester = remember {
@@ -391,33 +404,18 @@ fun CodigoRecuperacaoScreen(
                 onClick = {
 
                     when {
-
-                        codigo.isEmpty() -> {
-
-                            mensagemErro =
-                                "Informe o código recebido."
-                        }
-
-                        codigo.length < 6 -> {
-
-                            mensagemErro =
-                                "Digite os 6 dígitos do código."
-                        }
-
-                        codigo != CODIGO_CORRETO -> {
-
-                            mensagemErro =
-                                "Código inválido. Verifique e tente novamente."
-                        }
-
-                        else -> {
-
-                            mensagemErro = ""
-                            mensagemSucesso = ""
-
-                            onVerificarCodigo(codigo)
-                        }
+                    codigo.isEmpty() -> {
+                        mensagemErro = "Informe o código recebido."
                     }
+                    codigo.length < 6 -> {
+                        mensagemErro = "Digite os 6 dígitos do código."
+                    }
+                    else -> {
+                        mensagemErro = ""
+                        mensagemSucesso = ""
+                        autenticacao.verificarCodigoRecuperacao(email, codigo) { onVerificarCodigo(codigo) }
+                    }
+                }
                 },
 
                 modifier = Modifier
@@ -491,7 +489,7 @@ fun CodigoRecuperacaoScreen(
 
                             contagemRegressiva = 30
 
-                            onReenviarCodigo()
+                            autenticacao.solicitarCodigoRecuperacao(email) { }
                         }
                     }
                 )

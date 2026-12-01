@@ -70,8 +70,7 @@ class ChefinhoViewModel : ViewModel() {
                     it.copy(
                         conversas = conversasLocais,
                         carregandoConversas = false,
-                        erroHistorico = erro.message
-                            ?: "Não foi possível carregar as conversas do servidor."
+                        erroHistorico = null
                     )
                 }
             }

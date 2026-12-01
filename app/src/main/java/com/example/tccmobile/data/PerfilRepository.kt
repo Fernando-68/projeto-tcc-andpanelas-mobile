@@ -11,7 +11,8 @@ object PerfilRepository {
         context: Context,
         nome: String,
         usuario: String,
-        bio: String
+        bio: String,
+        bannerUrl: String? = null
     ) {
         val token = SessaoDataStore(context).obterToken()
 
@@ -23,6 +24,7 @@ object PerfilRepository {
             .put("nome", nome.trim())
             .put("username", usuario.trim().removePrefix("@"))
             .put("descricao", bio.trim())
+        bannerUrl?.let { body.put("banner_url", it) }
 
         ApiClient.request(
             ApiConfig.API_ENTRE_PANELAS,
@@ -126,18 +128,18 @@ object PerfilRepository {
 
         val perfil = PerfilUsuario(
             id = idPerfil,
-            nome = dadosPerfil.optString("nome", "Usuário"),
-            usuario = dadosPerfil.optString("username"),
-            bio = dadosPerfil.optString("descricao"),
-            email = dadosPerfil.optString("email"),
-            dataNascimento = dadosPerfil.optString("data_nascimento"),
+            nome = dadosPerfil.textoOuVazio("nome").ifBlank { "Usuário" },
+            usuario = dadosPerfil.textoOuVazio("username"),
+            bio = dadosPerfil.textoOuVazio("descricao"),
+            email = dadosPerfil.textoOuVazio("email"),
+            dataNascimento = dadosPerfil.textoOuVazio("data_nascimento"),
             totalReceitas = dadosPerfil.optInt("qtd_receitas", receitas.size),
             seguidores = formatarContadorPerfil(dadosPerfil.optLong("qtd_seguidores")),
             totalSeguidores = dadosPerfil.optLong("qtd_seguidores"),
             seguindo = dadosPerfil.optInt("qtd_seguindo"),
             seguindoAgora = dadosPerfil.optBoolean("segue_usuario", false),
-            fotoPerfilUrl = dadosPerfil.optString("foto_perfil"),
-            bannerUrl = dadosPerfil.optString("banner_url")
+            fotoPerfilUrl = dadosPerfil.textoOuVazio("foto_perfil"),
+            bannerUrl = dadosPerfil.textoOuVazio("banner_url")
         )
 
         return PerfilDados(perfil, receitas, salvos, comunidades)

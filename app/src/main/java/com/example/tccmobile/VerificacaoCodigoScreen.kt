@@ -44,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tccmobile.ui.theme.PlayfairDisplay
 import kotlinx.coroutines.delay
+import com.example.tccmobile.viewmodel.AutenticacaoViewModel
+import com.example.tccmobile.viewmodel.ModoVerificacao
+import androidx.compose.runtime.collectAsState
 
 private val FundoVerificacao = Color(0xfffffcf8)
 private val MarromVerificacao = Color(0xff38251a)
@@ -55,8 +58,9 @@ private val VermelhoVerificacao = Color(0xffB3261E)
 @Composable
 fun VerificacaoCodigoScreen(
     email: String,
-    onVerificarClick: (String) -> Unit,
-    onReenviarCodigo: () -> Unit
+    modo: ModoVerificacao,
+    autenticacao: AutenticacaoViewModel,
+    onConfirmado: () -> Unit
 ) {
     var codigo by rememberSaveable {
         mutableStateOf("")
@@ -76,6 +80,16 @@ fun VerificacaoCodigoScreen(
 
     val focusRequester = remember {
         FocusRequester()
+    }
+
+    val estadoAuth by autenticacao.estado.collectAsState()
+
+    LaunchedEffect(estadoAuth.erro) {
+        estadoAuth.erro?.let {
+            mensagemErro = it.mensagem
+            mensagemSucesso = ""
+            autenticacao.limparErro()
+        }
     }
 
     // CONTAGEM REGRESSIVA PARA REENVIO
@@ -287,23 +301,14 @@ fun VerificacaoCodigoScreen(
                             mensagemErro = "Informe o código recebido."
                             mensagemSucesso = ""
                         }
-
                         codigo.length < 6 -> {
                             mensagemErro = "Digite os 6 dígitos do código."
                             mensagemSucesso = ""
                         }
-
-                        codigo != "000000" -> {
-                            mensagemErro =
-                                "Código inválido. Verifique e tente novamente."
-                            mensagemSucesso = ""
-                        }
-
                         else -> {
                             mensagemErro = ""
                             mensagemSucesso = ""
-
-                            onVerificarClick(codigo)
+                            autenticacao.verificarCodigo(modo, codigo, onConfirmado)
                         }
                     }
                 },
@@ -354,7 +359,7 @@ fun VerificacaoCodigoScreen(
 
                                 contagemRegressiva = 30
 
-                                onReenviarCodigo()
+                                autenticacao.reenviarCodigo(modo)
                             }
                         } else {
                             Modifier

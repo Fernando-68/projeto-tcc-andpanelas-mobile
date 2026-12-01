@@ -6,7 +6,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-class ApiException(message: String, val statusCode: Int? = null) : Exception(message)
+class ApiException(message: String, val statusCode: Int? = null, val campo: String? = null) : Exception(message)
+
+fun JSONObject.textoOuVazio(chave: String): String = if (isNull(chave)) "" else optString(chave, "")
 
 object ApiClient {
     suspend fun request(
@@ -50,10 +52,10 @@ object ApiClient {
             val sucessoNegativo = json.has("success") && !json.optBoolean("success", true)
 
             if (statusCode !in 200..299 || statusNegativo || sucessoNegativo) {
-                val mensagem = json.optString("message")
-                    .ifBlank { json.optString("field") }
+                val campo = json.textoOuVazio("field").takeIf { it.isNotBlank() }
+                val mensagem = json.textoOuVazio("message").ifBlank { campo.orEmpty() }
                     .ifBlank { "Não foi possível concluir a solicitação. Código: $statusCode" }
-                throw ApiException(mensagem, statusCode)
+                throw ApiException(mensagem, statusCode, campo)
             }
 
             json

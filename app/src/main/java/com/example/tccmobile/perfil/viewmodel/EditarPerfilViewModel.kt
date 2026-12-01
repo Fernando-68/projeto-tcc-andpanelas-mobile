@@ -1,30 +1,34 @@
-
 package com.example.tccmobile.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.tccmobile.data.ImagemRepository
 import com.example.tccmobile.data.PerfilRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class EditarPerfilUiState(
     val nome: String = "",
     val usuario: String = "",
     val bio: String = "",
+    val bannerUrl: String = "",
+    val enviandoBanner: Boolean = false,
     val salvando: Boolean = false,
     val salvo: Boolean = false,
     val erro: String? = null
 )
 
-class EditarPerfilViewModel(
-    application: Application
-) : AndroidViewModel(application) {
+class EditarPerfilViewModel(application: Application) : AndroidViewModel(application) {
 
     private val context = application.applicationContext
+    private val imagemRepositorio = ImagemRepository()
 
     private val _estado = MutableStateFlow(EditarPerfilUiState())
     val estado: StateFlow<EditarPerfilUiState> = _estado.asStateFlow()
@@ -32,86 +36,77 @@ class EditarPerfilViewModel(
     fun carregar() {
         viewModelScope.launch {
             try {
-                val dados = PerfilRepository.carregarPerfilCompleto(
-                    context,
-                    null
-                )
-
-                val perfil = dados.perfil
-
+                val perfil = PerfilRepository.carregarPerfilCompleto(context, null).perfil
                 _estado.update {
                     it.copy(
                         nome = perfil.nome,
                         usuario = perfil.usuario,
-                        bio = perfil.bio
+                        bio = perfil.bio,
+                        bannerUrl = perfil.bannerUrl,
+                        erro = null
                     )
                 }
             } catch (e: Exception) {
-                _estado.update {
-                    it.copy(
-                        erro = e.message ?: "Erro ao carregar perfil."
-                    )
-                }
+                _estado.update { it.copy(erro = e.message ?: "Erro ao carregar perfil.") }
             }
         }
     }
 
     fun alterarNome(nome: String) {
-        _estado.update {
-            it.copy(nome = nome)
-        }
+        _estado.update { it.copy(nome = nome) }
     }
 
     fun alterarUsuario(usuario: String) {
-        _estado.update {
-            it.copy(usuario = usuario)
-        }
+        _estado.update { it.copy(usuario = usuario) }
     }
 
     fun alterarBio(bio: String) {
-        _estado.update {
-            it.copy(bio = bio)
+        _estado.update { it.copy(bio = bio) }
+    }
+
+    fun selecionarBanner(uri: Uri) {
+        viewModelScope.launch {
+            _estado.update { it.copy(enviandoBanner = true, erro = null) }
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                } ?: throw IllegalStateException("Imagem indisponível.")
+                val url = imagemRepositorio.enviarFoto(bytes)
+                _estado.update { it.copy(bannerUrl = url, enviandoBanner = false) }
+            } catch (e: Exception) {
+                _estado.update {
+                    it.copy(enviandoBanner = false, erro = "Não foi possível enviar a capa. Tente novamente.")
+                }
+            }
         }
     }
 
     fun salvar() {
-        val dados = _estado.value
+        val atual = _estado.value
 
-        if (dados.nome.isBlank() || dados.usuario.isBlank()) {
-            _estado.update {
-                it.copy(erro = "Preencha o nome e o nome de usuário.")
-            }
+        if (atual.nome.isBlank() || atual.usuario.isBlank()) {
+            _estado.update { it.copy(erro = "Preencha o nome e o nome de usuário.") }
             return
         }
 
         viewModelScope.launch {
-            _estado.update {
-                it.copy(salvando = true, erro = null)
-            }
-
+            _estado.update { it.copy(salvando = true, erro = null) }
             try {
                 PerfilRepository.salvarPerfil(
                     context,
-                    dados.nome,
-                    dados.usuario,
-                    dados.bio
+                    atual.nome,
+                    atual.usuario,
+                    atual.bio,
+                    atual.bannerUrl.takeIf { it.isNotBlank() }
                 )
-
-                _estado.update {
-                    it.copy(
-                        salvando = false,
-                        salvo = true
-                    )
-                }
-
+                _estado.update { it.copy(salvando = false, salvo = true) }
             } catch (e: Exception) {
-                _estado.update {
-                    it.copy(
-                        salvando = false,
-                        erro = e.message ?: "Erro ao atualizar perfil."
-                    )
-                }
+                _estado.update { it.copy(salvando = false, erro = e.message ?: "Erro ao atualizar perfil.") }
             }
         }
+    }
+
+    fun limparErro() {
+        _estado.update { it.copy(erro = null) }
     }
 }

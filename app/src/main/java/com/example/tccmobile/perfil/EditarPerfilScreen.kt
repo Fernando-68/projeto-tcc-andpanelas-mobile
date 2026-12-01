@@ -32,6 +32,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.tccmobile.viewmodel.EditarPerfilViewModel
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.shape.RoundedCornerShape
+import coil3.compose.AsyncImage
 
 @Composable
 fun EditarPerfilScreen(
@@ -40,6 +54,18 @@ fun EditarPerfilScreen(
     viewModel: EditarPerfilViewModel = viewModel()
 ) {
     val estado by viewModel.estado.collectAsState()
+    val contexto = LocalContext.current
+
+    val seletorCapa = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(viewModel::selecionarBanner)
+    }
+
+    LaunchedEffect(estado.erro) {
+        estado.erro?.let {
+            Toast.makeText(contexto, it, Toast.LENGTH_LONG).show()
+            viewModel.limparErro()
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.carregar()
@@ -68,6 +94,59 @@ fun EditarPerfilScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
+            Text(text = "Imagem de capa", color = PerfilMarrom, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(130.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color.White)
+                    .drawBehind {
+                        drawRoundRect(
+                            color = PerfilBorda,
+                            cornerRadius = CornerRadius(14.dp.toPx()),
+                            style = Stroke(
+                                width = 2.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f))
+                            )
+                        )
+                    }
+                    .clickable {
+                        seletorCapa.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (estado.bannerUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = estado.bannerUrl,
+                        contentDescription = "Capa do perfil",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (estado.enviandoBanner) {
+                        CircularProgressIndicator(color = PerfilVerdeEscuro)
+                    } else {
+                        Text(text = "🖼", fontSize = 22.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFFF7F4EE))
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                    ) {
+                        Text(text = "Alterar capa", color = PerfilMarrom, fontSize = 13.sp)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
