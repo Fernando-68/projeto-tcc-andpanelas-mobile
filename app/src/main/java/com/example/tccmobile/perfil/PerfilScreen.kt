@@ -52,12 +52,15 @@ import com.example.tccmobile.viewmodel.AbaPerfil
 import com.example.tccmobile.viewmodel.DenunciaPerfilState
 import com.example.tccmobile.viewmodel.MOTIVOS_DENUNCIA
 import com.example.tccmobile.viewmodel.PerfilViewModel
+import com.example.tccmobile.viewmodel.ListaSeguidoresViewModel
+import com.example.tccmobile.viewmodel.TipoListaSeguidores
 
 @Composable
 fun PerfilScreen(
     usuarioId: Long?,
     onEditarPerfil: () -> Unit,
     onAbrirConfiguracoes: () -> Unit,
+    onAbrirListaCompras: () -> Unit = {},
     onAbrirReceita: (Long) -> Unit,
     onAbrirInicio: () -> Unit,
     onAbrirBusca: () -> Unit,
@@ -68,6 +71,8 @@ fun PerfilScreen(
 ) {
     val estado by viewModel.estado.collectAsState()
     val context = LocalContext.current
+    val listaSeguidoresVm: ListaSeguidoresViewModel = viewModel()
+    val listaEstado by listaSeguidoresVm.estado.collectAsState()
 
     LaunchedEffect(usuarioId) {
         viewModel.carregar(usuarioId, context)
@@ -178,20 +183,24 @@ fun PerfilScreen(
                         }
 
                         if (estado.ehMeuPerfil) {
-                            BotaoEditarPerfil(
+                            Column(
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
                                     .padding(end = 20.dp)
                                     .offset(y = 28.dp),
-                                onClick = onEditarPerfil
-                            )
+                                horizontalAlignment = Alignment.End,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                BotaoEditarPerfil(modifier = Modifier, onClick = onEditarPerfil)
+                                BotaoListaCompras(onClick = onAbrirListaCompras)
+                            }
                         }
                     }
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 20.dp, top = 56.dp)
+                            .padding(start = 20.dp, end = 20.dp, top = if (estado.ehMeuPerfil) 92.dp else 56.dp)
                     ) {
                         Text(text = perfil.nome, color = PerfilMarrom, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text(text = "@${perfil.usuario}", color = PerfilCinza, fontSize = 14.sp)
@@ -200,8 +209,20 @@ fun PerfilScreen(
                         Spacer(modifier = Modifier.height(14.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Estatistica(valor = perfil.totalReceitas.toString(), rotulo = "Receitas")
-                            Estatistica(valor = perfil.seguidores, rotulo = "Seguidores")
-                            Estatistica(valor = perfil.seguindo.toString(), rotulo = "Seguindo")
+                            Box(
+                                modifier = Modifier.clickable(enabled = estado.ehMeuPerfil) {
+                                    listaSeguidoresVm.abrir(TipoListaSeguidores.SEGUIDORES)
+                                }
+                            ) {
+                                Estatistica(valor = perfil.seguidores, rotulo = "Seguidores")
+                            }
+                            Box(
+                                modifier = Modifier.clickable(enabled = estado.ehMeuPerfil) {
+                                    listaSeguidoresVm.abrir(TipoListaSeguidores.SEGUINDO)
+                                }
+                            ) {
+                                Estatistica(valor = perfil.seguindo.toString(), rotulo = "Seguindo")
+                            }
                         }
 
                         if (!estado.ehMeuPerfil) {
@@ -216,7 +237,7 @@ fun PerfilScreen(
                                 Text(
                                     text = when {
                                         estado.processandoSeguir -> "Aguarde..."
-                                        perfil.seguindoAgora -> "- Seguindo"
+                                        perfil.seguindoAgora -> "Deixar de seguir"
                                         else -> "+ Seguir"
                                     },
                                     color = PerfilVerde,
@@ -348,6 +369,18 @@ fun PerfilScreen(
     if (estado.denuncia.enviada) {
         DialogoDenunciaEnviada(onEntendi = viewModel::fecharDenuncia)
     }
+
+    if (listaEstado.aberta) {
+        val ehSeguidores = listaEstado.tipo == TipoListaSeguidores.SEGUIDORES
+        DialogoListaSeguidores(
+            titulo = if (ehSeguidores) "Seguidores" else "Seguindo",
+            itens = listaEstado.itens,
+            carregando = listaEstado.carregando,
+            erro = listaEstado.erro,
+            textoVazio = if (ehSeguidores) "Ninguém segue você ainda." else "Você ainda não segue ninguém.",
+            onFechar = listaSeguidoresVm::fechar
+        )
+    }
 }
 
 private fun rotuloAba(aba: AbaPerfil): String = when (aba) {
@@ -383,6 +416,27 @@ private fun BotaoEditarPerfil(modifier: Modifier, onClick: () -> Unit) {
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(text = "Editar perfil", color = PerfilMarrom, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun BotaoListaCompras(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(Color.White)
+            .border(1.dp, PerfilBorda, RoundedCornerShape(50))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Image(
+            painter = painterResource(R.drawable.list),
+            contentDescription = "Lista de compras",
+            modifier = Modifier.size(16.dp)
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text = "Lista de compras", color = PerfilMarrom, fontSize = 14.sp)
     }
 }
 

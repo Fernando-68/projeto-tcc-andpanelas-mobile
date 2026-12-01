@@ -52,6 +52,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.example.tccmobile.data.EmailDataStore
 import kotlinx.coroutines.launch
+import com.example.tccmobile.viewmodel.AutenticacaoViewModel
+import android.widget.Toast
 
 private val FundoEsqueceu = Color(0xfffffcf8)
 private val MarromEsqueceu = Color(0xff38251a)
@@ -64,6 +66,7 @@ private val VermelhoEsqueceu = Color(0xffD9534F)
 
 @Composable
 fun EsqueceuSenhaScreen(
+    autenticacao: AutenticacaoViewModel,
     onVoltarLogin: () -> Unit,
     onEnviarCodigo: (String) -> Unit
 ) {
@@ -78,6 +81,14 @@ fun EsqueceuSenhaScreen(
     val emailComErro = tentouEnviar && !emailValido
 
     val context = LocalContext.current
+    val estadoAuth by autenticacao.estado.collectAsState()
+
+    LaunchedEffect(estadoAuth.erro) {
+        estadoAuth.erro?.let {
+            Toast.makeText(context, it.mensagem, Toast.LENGTH_LONG).show()
+            autenticacao.limparErro()
+        }
+    }
 
     val emailDataStore = remember {
         EmailDataStore(context)
@@ -280,14 +291,12 @@ fun EsqueceuSenhaScreen(
             Button(
                 onClick = {
                     tentouEnviar = true
-                    // A navegação para a próxima etapa será ligada depois
                     if (emailValido) {
-                        coroutineScope.launch {
-                            emailDataStore.salvarEmail(email.trim())
-                            onEnviarCodigo(email.trim())
-                        }
+                        coroutineScope.launch { emailDataStore.salvarEmail(email.trim()) }
+                        autenticacao.solicitarCodigoRecuperacao(email.trim()) { onEnviarCodigo(email.trim()) }
                     }
                 },
+                enabled = !estadoAuth.carregando,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp),

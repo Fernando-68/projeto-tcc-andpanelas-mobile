@@ -65,6 +65,9 @@ import java.time.Period
 import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 import java.util.Locale
+import com.example.tccmobile.viewmodel.AutenticacaoViewModel
+import android.widget.Toast
+import androidx.compose.runtime.LaunchedEffect
 
 private val FundoCadastro = Color(0xfffffcf8)
 private val MarromCadastro = Color(0xff38251a)
@@ -74,6 +77,7 @@ private val BordaCadastro = Color(0xfff0e5d2)
 
 @Composable
 fun CadastroScreen (
+    autenticacao: AutenticacaoViewModel,
     onVoltarLogin: () -> Unit,
     onCadastroConcluido: (String) -> Unit,
     onAbrirTermos: () -> Unit
@@ -136,6 +140,14 @@ fun CadastroScreen (
     val foto by viewModel.foto.collectAsState()
 
     val contexto = LocalContext.current
+    val estadoAuth by autenticacao.estado.collectAsState()
+
+    LaunchedEffect(estadoAuth.erro) {
+        estadoAuth.erro?.let {
+            Toast.makeText(contexto, it.mensagem, Toast.LENGTH_LONG).show()
+            autenticacao.limparErro()
+        }
+    }
     val solicitarFoto = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
 
     val imagemFoto = remember(foto.uri) {
@@ -516,10 +528,17 @@ fun CadastroScreen (
                                 aceitouTermos
 
                     if (formularioValido) {
-                        onCadastroConcluido(email.trim())
-                        // Futuramente enviar os dados para a API
+                        autenticacao.registrar(
+                            nome = nome,
+                            usuario = usuario,
+                            email = email,
+                            senha = senha,
+                            dataNascimento = dataNascimento,
+                            fotoUrl = foto.url
+                        ) { onCadastroConcluido(email.trim()) }
                     }
                 },
+                enabled = !estadoAuth.carregando,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(62.dp),

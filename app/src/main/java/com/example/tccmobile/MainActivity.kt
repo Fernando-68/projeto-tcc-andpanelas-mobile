@@ -75,6 +75,10 @@ import com.example.tccmobile.ui.theme.PlayfairDisplay
 import com.example.tccmobile.ui.theme.TCCMobileTheme
 import kotlinx.coroutines.launch
 import com.example.tccmobile.chefinho.ChefinhoScreen
+import com.example.tccmobile.viewmodel.AutenticacaoViewModel
+import com.example.tccmobile.viewmodel.ModoVerificacao
+import com.example.tccmobile.lista_compras.ListaComprasScreen
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 class MainActivity : ComponentActivity() {
 
@@ -85,6 +89,7 @@ class MainActivity : ComponentActivity() {
             TCCMobileTheme {
 
                 val navController = rememberNavController()
+                val autenticacao: AutenticacaoViewModel = viewModel()
 
                 // NAVEGAÇÃO ENTRE AS QUATRO ÁREAS PRINCIPAIS
 
@@ -131,15 +136,13 @@ class MainActivity : ComponentActivity() {
                         route = Routes.CADASTRO
                     ) {
                         CadastroScreen(
+                            autenticacao = autenticacao,
                             onVoltarLogin = {
                                 navController.popBackStack()
                             },
                             onCadastroConcluido = { email ->
                                 navController.navigate(
-                                    Routes.VERIFICACAO_CODIGO.replace(
-                                        "{email}",
-                                        Uri.encode(email)
-                                    )
+                                    Routes.VERIFICACAO_CODIGO.replace("{email}", Uri.encode(email))
                                 )
                             },
                             onAbrirTermos = {
@@ -148,7 +151,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    composable (Routes.TERMOS_PRIVACIDADE) {
+                    composable(Routes.TERMOS_PRIVACIDADE) {
                         TermosPrivacidadeScreen(
                             onvoltar = {
                                 navController.popBackStack()
@@ -158,50 +161,30 @@ class MainActivity : ComponentActivity() {
 
                     composable(
                         route = Routes.VERIFICACAO_CODIGO,
-                        arguments = listOf(
-                            navArgument("email") {
-                                type = NavType.StringType
-                            }
-                        )
-                    ) { backStackEntry ->
-
-                        val emailRecebido =
-                            backStackEntry.arguments?.getString("email") ?: ""
-
+                        arguments = listOf(navArgument("email") { type = NavType.StringType })
+                    ) { entrada ->
                         VerificacaoCodigoScreen(
-                            email = emailRecebido,
-                            onVerificarClick = { codigo ->
-                                if (codigo == "000000") {
-                                    navController.navigate(Routes.HOME) {
-
-                                        // Remove as telas de autenticação da pilha de navegação.
-
-                                        popUpTo(Routes.LOGIN) {
-                                            inclusive = true
-                                        }
-
-                                        launchSingleTop = true
-                                    }
+                            email = entrada.arguments?.getString("email") ?: "",
+                            modo = ModoVerificacao.CADASTRO,
+                            autenticacao = autenticacao,
+                            onConfirmado = {
+                                navController.navigate(Routes.HOME) {
+                                    popUpTo(Routes.LOGIN) { inclusive = true }
+                                    launchSingleTop = true
                                 }
-                            },
-                            onReenviarCodigo = {
-                                // Reenvio simulado.
-                                // A integração com a API será implementada futuramente.
                             }
                         )
                     }
 
                     composable(Routes.ESQUECEU_SENHA) {
                         EsqueceuSenhaScreen(
+                            autenticacao = autenticacao,
                             onVoltarLogin = {
                                 navController.popBackStack()
                             },
                             onEnviarCodigo = { email ->
                                 navController.navigate(
-                                    Routes.CODIGO_RECUPERACAO.replace(
-                                        "{email}",
-                                        Uri.encode(email)
-                                    )
+                                    Routes.CODIGO_RECUPERACAO.replace("{email}", Uri.encode(email))
                                 )
                             }
                         )
@@ -209,55 +192,38 @@ class MainActivity : ComponentActivity() {
 
                     composable(
                         route = Routes.CODIGO_RECUPERACAO,
-                        arguments = listOf(
-                            navArgument("email") {
-                                type = NavType.StringType
-                            }
-                        )
-                    ) { backStackEntry ->
-
-                        val emailRecebido =
-                            backStackEntry.arguments?.getString("email") ?: ""
-
+                        arguments = listOf(navArgument("email") { type = NavType.StringType })
+                    ) { entrada ->
+                        val emailRecebido = entrada.arguments?.getString("email") ?: ""
                         CodigoRecuperacaoScreen(
                             email = emailRecebido,
+                            autenticacao = autenticacao,
                             onVoltar = {
                                 navController.popBackStack()
                             },
                             onVerificarCodigo = { codigo ->
-                                if (codigo == "000000") {
-                                    navController.navigate(Routes.NOVA_SENHA)
-                                }
-                            },
-                            onReenviarCodigo = {
-                                // O reenvio do código será implementado posteriormente.
+                                navController.navigate(Routes.novaSenha(emailRecebido, codigo))
                             }
                         )
                     }
 
-                    composable (Routes.NOVA_SENHA){
+                    composable(
+                        route = Routes.NOVA_SENHA,
+                        arguments = listOf(
+                            navArgument("email") { type = NavType.StringType },
+                            navArgument("codigo") { type = NavType.StringType }
+                        )
+                    ) { entrada ->
                         NovaSenhaScreen(
+                            email = entrada.arguments?.getString("email") ?: "",
+                            codigo = entrada.arguments?.getString("codigo") ?: "",
+                            autenticacao = autenticacao,
                             onVoltar = {
                                 navController.popBackStack()
                             },
-                            onSalvarNovaSenha = { senha, confirmarSenha ->
-
-                                // Simulação de redefinição de senha.
-                                // A persistência real será implementada com a API.
-
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Senha redefinida com sucesso! (simulação)",
-                                    Toast.LENGTH_LONG
-                                ).show()
-
-                                navController.navigate(Routes.LOGIN) {
-
-                                    popUpTo(Routes.LOGIN) {
-                                        inclusive = true
-                                    }
-
-                                    launchSingleTop = true
+                            onSucesso = {
+                                if (!navController.popBackStack(Routes.LOGIN, false)) {
+                                    navController.popBackStack(Routes.EDITAR_INFORMACOES, false)
                                 }
                             }
                         )
@@ -390,6 +356,9 @@ class MainActivity : ComponentActivity() {
                             onAbrirConfiguracoes = {
                                 navController.navigate(Routes.EDITAR_INFORMACOES)
                             },
+                            onAbrirListaCompras = {
+                                navController.navigate(Routes.LISTA_COMPRAS)
+                            },
                             onAbrirReceita = { receitaId ->
                                 navController.navigate(Routes.detalheReceita(receitaId))
                             },
@@ -437,12 +406,18 @@ class MainActivity : ComponentActivity() {
 
                     composable(Routes.EDITAR_INFORMACOES) {
                         EditarInformacoesScreen(
+                            autenticacao = autenticacao,
                             onVoltar = {
                                 navController.popBackStack()
                             },
-                            onConfirmarAlteracao = { email ->
+                            onAbrirCodigoSenha = { email ->
                                 navController.navigate(
-                                    Routes.CONFIRMAR_ALTERACAO.replace("{email}", Uri.encode(email))
+                                    Routes.CODIGO_RECUPERACAO.replace("{email}", Uri.encode(email))
+                                )
+                            },
+                            onAbrirConfirmacaoEmail = { novoEmail ->
+                                navController.navigate(
+                                    Routes.CONFIRMAR_ALTERACAO.replace("{email}", Uri.encode(novoEmail))
                                 )
                             }
                         )
@@ -450,21 +425,20 @@ class MainActivity : ComponentActivity() {
 
                     composable(
                         route = Routes.CONFIRMAR_ALTERACAO,
-                        arguments = listOf(
-                            navArgument("email") {
-                                type = NavType.StringType
+                        arguments = listOf(navArgument("email") { type = NavType.StringType })
+                    ) { entrada ->
+                        VerificacaoCodigoScreen(
+                            email = entrada.arguments?.getString("email") ?: "",
+                            modo = ModoVerificacao.ALTERAR_EMAIL,
+                            autenticacao = autenticacao,
+                            onConfirmado = {
+                                navController.popBackStack(Routes.EDITAR_INFORMACOES, false)
                             }
                         )
-                    ) { backStackEntry ->
-                        VerificacaoCodigoScreen(
-                            email = backStackEntry.arguments?.getString("email") ?: "",
-                            onVerificarClick = { codigo ->
-                                if (codigo == "000000") {
-                                    navController.popBackStack()
-                                }
-                            },
-                            onReenviarCodigo = {}
-                        )
+                    }
+
+                    composable(Routes.LISTA_COMPRAS) {
+                        ListaComprasScreen()
                     }
 
                     composable(Routes.CHEFINHO) {

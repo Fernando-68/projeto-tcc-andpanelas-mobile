@@ -8,7 +8,10 @@ object Routes {
 
     const val CODIGO_RECUPERACAO = "codigo-recuperacao/{email}"
 
-    const val NOVA_SENHA = "nova-senha"
+    const val NOVA_SENHA = "nova-senha/{email}/{codigo}"
+
+    fun novaSenha(email: String, codigo: String) =
+        "nova-senha/${android.net.Uri.encode(email)}/$codigo"
 
     const val HOME = "home"
 
@@ -60,8 +63,9 @@ object Routes {
 
     const val EDITAR_INFORMACOES = "editar-informacoes"
 
+    const val LISTA_COMPRAS = "lista-compras"
+
     const val CONFIRMAR_ALTERACAO = "confirmar-alteracao/{email}"
 
     const val CHEFINHO = "chefinho"
 }
-
