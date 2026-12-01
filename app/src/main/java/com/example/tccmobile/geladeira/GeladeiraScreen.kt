@@ -1,0 +1,731 @@
+
+package com.example.tccmobile.geladeira
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import com.example.tccmobile.R
+import com.example.tccmobile.home.NavegacaoInferiorHome
+
+private val FundoGeladeira = Color(0xFFFFFCF8)
+private val MarromGeladeira = Color(0xFF38251A)
+private val VerdeGeladeira = Color(0xFF72C5A8)
+private val TextoGeladeira = Color(0xFF9A887D)
+private val BordaGeladeira = Color(0xFFEDE2D0)
+private val FundoSucesso = Color(0xFFE5F5EF)
+
+private val ingredientesRapidos = listOf(
+    "frango",
+    "ovo",
+    "queijo",
+    "tomate",
+    "cebola",
+    "alho",
+    "arroz",
+    "feijão",
+    "batata",
+    "cenoura",
+    "leite",
+    "manteiga"
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GeladeiraScreen(
+    onAbrirInicio: () -> Unit,
+    onAbrirBusca: () -> Unit,
+    onAbrirComunidades: () -> Unit,
+    onAbrirDetalheReceita: (Long) -> Unit
+) {
+
+    // INGREDIENTES ADICIONADOS PELO USUÁRIO
+    val ingredientes = remember {
+        mutableStateListOf<String>()
+    }
+
+    // RECEITAS FAVORITAS
+    val favoritos = remember {
+        mutableStateListOf<String>()
+    }
+
+    var ingredienteDigitado by remember {
+        mutableStateOf("")
+    }
+
+    var mostrarResultados by remember {
+        mutableStateOf(false)
+    }
+
+    var refeicaoSelecionada by remember {
+        mutableStateOf("Almoço")
+    }
+
+    // BUSCA AS RECEITAS NO ARQUIVO DadosReceitasGeladeira.kt
+    val receitas = remember(
+        mostrarResultados,
+        refeicaoSelecionada,
+        ingredientes.toList()
+    ) {
+        if (mostrarResultados) {
+            obterReceitasGeladeira(
+                refeicao = refeicaoSelecionada,
+                ingredientesDisponiveis = ingredientes.toList()
+            )
+        } else {
+            emptyList()
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(FundoGeladeira)
+    ) {
+
+        // CONTEÚDO ROLÁVEL
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = 12.dp, bottom = 18.dp)
+        ) {
+
+            // CABEÇALHO
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                // BOTÃO VOLTAR
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable {
+                            onAbrirInicio()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "‹",
+                        color = MarromGeladeira,
+                        fontSize = 29.sp,
+                        lineHeight = 29.sp
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column {
+                    Text(
+                        text = "Minha Geladeira",
+                        color = MarromGeladeira,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = "Diga o que tem e sugerimos receitas compatíveis",
+                        color = TextoGeladeira,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // INGREDIENTES ADICIONADOS
+            if (ingredientes.isNotEmpty()) {
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Na geladeira (${ingredientes.size})",
+                        color = MarromGeladeira,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = "Limpar tudo",
+                        color = TextoGeladeira,
+                        fontSize = 11.sp,
+                        modifier = Modifier.clickable {
+                            ingredientes.clear()
+                            mostrarResultados = false
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    ingredientes.forEach { ingrediente ->
+
+                        ChipIngrediente(
+                            texto = ingrediente,
+                            selecionado = true,
+                            onClick = {
+                                ingredientes.remove(ingrediente)
+                                mostrarResultados = false
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+            }
+
+            // CAMPO PARA ADICIONAR INGREDIENTES
+            Text(
+                text = "O que mais tem na sua geladeira?",
+                color = MarromGeladeira,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                OutlinedTextField(
+                    value = ingredienteDigitado,
+                    onValueChange = {
+                        ingredienteDigitado = it
+                    },
+                    modifier = Modifier.weight(1f),
+                    placeholder = {
+                        Text(
+                            text = "Digite um ingrediente...",
+                            fontSize = 12.sp,
+                            color = TextoGeladeira
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = VerdeGeladeira,
+                        unfocusedBorderColor = BordaGeladeira,
+                        focusedTextColor = MarromGeladeira,
+                        unfocusedTextColor = MarromGeladeira,
+                        cursorColor = VerdeGeladeira
+                    )
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(VerdeGeladeira)
+                        .clickable {
+
+                            val novoIngrediente =
+                                ingredienteDigitado.trim().lowercase()
+
+                            if (
+                                novoIngrediente.isNotBlank() &&
+                                !ingredientes.contains(novoIngrediente)
+                            ) {
+                                ingredientes.add(novoIngrediente)
+                                ingredienteDigitado = ""
+                                mostrarResultados = false
+                            }
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "+",
+                        color = Color.White,
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // INGREDIENTES RÁPIDOS
+            Text(
+                text = "Toque para adicionar rapidamente:",
+                color = TextoGeladeira,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                ingredientesRapidos.forEach { ingrediente ->
+
+                    ChipIngrediente(
+                        texto = ingrediente,
+                        selecionado = ingredientes.contains(ingrediente),
+                        onClick = {
+
+                            if (ingredientes.contains(ingrediente)) {
+                                ingredientes.remove(ingrediente)
+                            } else {
+                                ingredientes.add(ingrediente)
+                            }
+
+                            mostrarResultados = false
+                        }
+                    )
+                }
+            }
+
+            // ESTADO VAZIO
+            if (ingredientes.isEmpty()) {
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text(
+                    text = "Na geladeira (0)",
+                    color = MarromGeladeira,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color.White)
+                        .border(
+                            width = 1.dp,
+                            color = BordaGeladeira,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Sua geladeira está vazia. Adicione itens acima!",
+                        color = TextoGeladeira,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // BOTÃO O QUE POSSO FAZER?
+            Button(
+                onClick = {
+                    mostrarResultados = true
+                },
+                enabled = ingredientes.isNotEmpty(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(42.dp),
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = VerdeGeladeira,
+                    disabledContainerColor = Color(0xFFA5D8C5),
+                    contentColor = Color.White,
+                    disabledContentColor = Color.White
+                ),
+                contentPadding = PaddingValues(0.dp)
+            ) {
+                Text(
+                    text = "O que posso fazer?",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // RESULTADOS
+            if (mostrarResultados) {
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // AVISO DE RECEITAS COMPATÍVEIS
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = FundoSucesso
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        Color(0xFFD2EDE2)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "☆",
+                                color = Color(0xFFFFA726),
+                                fontSize = 20.sp
+                            )
+
+                            Spacer(modifier = Modifier.width(7.dp))
+
+                            Text(
+                                text = "Encontrei receitas compatíveis!",
+                                color = MarromGeladeira,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Text(
+                            text = "Com base no que foi informado na sua geladeira",
+                            color = VerdeGeladeira,
+                            fontSize = 9.sp
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // ABAS DE REFEIÇÃO
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    listOf("Café", "Almoço", "Jantar").forEach { refeicao ->
+
+                        val selecionada =
+                            refeicaoSelecionada == refeicao
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (selecionada) {
+                                        MarromGeladeira
+                                    } else {
+                                        Color.White
+                                    }
+                                )
+                                .border(
+                                    1.dp,
+                                    if (selecionada) {
+                                        MarromGeladeira
+                                    } else {
+                                        BordaGeladeira
+                                    },
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .clickable {
+                                    refeicaoSelecionada = refeicao
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = refeicao,
+                                color = if (selecionada) {
+                                    Color.White
+                                } else {
+                                    TextoGeladeira
+                                },
+                                fontSize = 11.sp,
+                                fontWeight = if (selecionada) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Normal
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // RECEITAS DA REFEIÇÃO SELECIONADA
+                if (receitas.isNotEmpty()) {
+
+                    receitas.forEach { receita ->
+
+                        CartaoReceitaGeladeira(
+                            receita = receita,
+                            favorita = favoritos.contains(receita.nome),
+                            onFavoritar = {
+                                if (favoritos.contains(receita.nome)) {
+                                    favoritos.remove(receita.nome)
+                                } else {
+                                    favoritos.add(receita.nome)
+                                }
+                            },
+                            onClick = {
+                                onAbrirDetalheReceita(receita.id)
+                            }
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+
+                } else {
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Color.White,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .border(
+                                1.dp,
+                                BordaGeladeira,
+                                RoundedCornerShape(10.dp)
+                            )
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Nenhuma receita encontrada para esta refeição com os ingredientes informados.",
+                            color = TextoGeladeira,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        // NAVEGAÇÃO INFERIOR FIXA
+        NavegacaoInferiorHome(
+            telaSelecionada = "Geladeira",
+            onInicioClick = onAbrirInicio,
+            onBuscarClick = onAbrirBusca,
+            onComunidadesClick = onAbrirComunidades,
+            onGeladeiraClick = {}
+        )
+    }
+}
+
+// CHIP DE INGREDIENTE
+@Composable
+private fun ChipIngrediente(
+    texto: String,
+    selecionado: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(
+                if (selecionado) FundoSucesso else Color.White
+            )
+            .border(
+                width = 1.dp,
+                color = if (selecionado) {
+                    VerdeGeladeira
+                } else {
+                    BordaGeladeira
+                },
+                shape = RoundedCornerShape(20.dp)
+            )
+            .clickable {
+                onClick()
+            }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (selecionado) "$texto  ×" else "+  $texto",
+            color = if (selecionado) {
+                VerdeGeladeira
+            } else {
+                MarromGeladeira
+            },
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+// CARTÃO DE RECEITA
+@Composable
+private fun CartaoReceitaGeladeira(
+    receita: ReceitaGeladeira,
+    favorita: Boolean,
+    onFavoritar: () -> Unit,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                onClick()
+            },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        border = BorderStroke(
+            1.dp,
+            BordaGeladeira
+        )
+    ) {
+        Column {
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(145.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = receita.imagem),
+                    contentDescription = receita.nome,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+
+                // PORCENTAGEM DE COMPATIBILIDADE
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(9.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(VerdeGeladeira)
+                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "${receita.compatibilidade}% compatível",
+                        color = Color.White,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // FAVORITAR
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(9.dp)
+                        .size(29.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable {
+                            onFavoritar()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(
+                            id = R.drawable.coracao_laranja
+                        ),
+                        contentDescription = if (favorita) {
+                            "Remover dos favoritos"
+                        } else {
+                            "Adicionar aos favoritos"
+                        },
+                        modifier = Modifier.size(19.dp),
+                        colorFilter = if (favorita) {
+                            null
+                        } else {
+                            ColorFilter.tint(Color(0xFFBDBDBD))
+                        }
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.padding(11.dp)
+            ) {
+                Text(
+                    text = receita.nome,
+                    color = MarromGeladeira,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(modifier = Modifier.height(7.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "◷  ${receita.tempo}",
+                        color = TextoGeladeira,
+                        fontSize = 10.sp
+                    )
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Text(
+                        text = "♧  ${receita.porcoes}",
+                        color = TextoGeladeira,
+                        fontSize = 10.sp
+                    )
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    Text(
+                        text = receita.dificuldade,
+                        color = TextoGeladeira,
+                        fontSize = 9.sp,
+                        modifier = Modifier
+                            .background(
+                                FundoGeladeira,
+                                RoundedCornerShape(5.dp)
+                            )
+                            .padding(
+                                horizontal = 6.dp,
+                                vertical = 4.dp
+                            )
+                    )
+                }
+            }
+        }
+    }
+}
