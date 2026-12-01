@@ -1,6 +1,8 @@
+
 package com.example.tccmobile.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.tccmobile.data.PerfilRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,38 +16,102 @@ data class EditarPerfilUiState(
     val usuario: String = "",
     val bio: String = "",
     val salvando: Boolean = false,
-    val salvo: Boolean = false
+    val salvo: Boolean = false,
+    val erro: String? = null
 )
 
-class EditarPerfilViewModel : ViewModel() {
+class EditarPerfilViewModel(
+    application: Application
+) : AndroidViewModel(application) {
+
+    private val context = application.applicationContext
 
     private val _estado = MutableStateFlow(EditarPerfilUiState())
     val estado: StateFlow<EditarPerfilUiState> = _estado.asStateFlow()
 
     fun carregar() {
-        val perfil = PerfilRepository.perfilProprio.value
-        _estado.update { it.copy(nome = perfil.nome, usuario = perfil.usuario, bio = perfil.bio) }
+        viewModelScope.launch {
+            try {
+                val dados = PerfilRepository.carregarPerfilCompleto(
+                    context,
+                    null
+                )
+
+                val perfil = dados.perfil
+
+                _estado.update {
+                    it.copy(
+                        nome = perfil.nome,
+                        usuario = perfil.usuario,
+                        bio = perfil.bio
+                    )
+                }
+            } catch (e: Exception) {
+                _estado.update {
+                    it.copy(
+                        erro = e.message ?: "Erro ao carregar perfil."
+                    )
+                }
+            }
+        }
     }
 
     fun alterarNome(nome: String) {
-        _estado.update { it.copy(nome = nome) }
+        _estado.update {
+            it.copy(nome = nome)
+        }
     }
 
     fun alterarUsuario(usuario: String) {
-        _estado.update { it.copy(usuario = usuario) }
+        _estado.update {
+            it.copy(usuario = usuario)
+        }
     }
 
     fun alterarBio(bio: String) {
-        _estado.update { it.copy(bio = bio) }
+        _estado.update {
+            it.copy(bio = bio)
+        }
     }
 
     fun salvar() {
-        val estado = _estado.value
-        if (estado.nome.isBlank() || estado.usuario.isBlank()) return
+        val dados = _estado.value
+
+        if (dados.nome.isBlank() || dados.usuario.isBlank()) {
+            _estado.update {
+                it.copy(erro = "Preencha o nome e o nome de usuário.")
+            }
+            return
+        }
+
         viewModelScope.launch {
-            _estado.update { it.copy(salvando = true) }
-            PerfilRepository.salvarPerfil(estado.nome.trim(), estado.usuario.trim(), estado.bio.trim())
-            _estado.update { it.copy(salvando = false, salvo = true) }
+            _estado.update {
+                it.copy(salvando = true, erro = null)
+            }
+
+            try {
+                PerfilRepository.salvarPerfil(
+                    context,
+                    dados.nome,
+                    dados.usuario,
+                    dados.bio
+                )
+
+                _estado.update {
+                    it.copy(
+                        salvando = false,
+                        salvo = true
+                    )
+                }
+
+            } catch (e: Exception) {
+                _estado.update {
+                    it.copy(
+                        salvando = false,
+                        erro = e.message ?: "Erro ao atualizar perfil."
+                    )
+                }
+            }
         }
     }
 }

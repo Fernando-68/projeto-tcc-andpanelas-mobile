@@ -64,13 +64,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.tccmobile.cadastro.CadastroScreen
-import com.example.tccmobile.comunidades.ComunidadesScreen
-import com.example.tccmobile.comunidades.CriarComunidadeScreen
-import com.example.tccmobile.comunidades.DenunciarComunidadeScreen
-import com.example.tccmobile.comunidades.DetalheComunidadeScreen
-import com.example.tccmobile.comunidades.DetalheReceitaComunidadeScreen
 import com.example.tccmobile.data.EmailDataStore
-import com.example.tccmobile.geladeira.GeladeiraScreen
+import com.example.tccmobile.data.AutenticacaoRepository
 import com.example.tccmobile.home.HomeScreen
 import com.example.tccmobile.navigation.Routes
 import com.example.tccmobile.perfil.EditarInformacoesScreen
@@ -79,7 +74,7 @@ import com.example.tccmobile.perfil.PerfilScreen
 import com.example.tccmobile.ui.theme.PlayfairDisplay
 import com.example.tccmobile.ui.theme.TCCMobileTheme
 import kotlinx.coroutines.launch
-import com.example.tccmobile.geladeira.DetalheReceitaGeladeiraScreen
+import com.example.tccmobile.chefinho.ChefinhoScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -94,16 +89,18 @@ class MainActivity : ComponentActivity() {
                 // NAVEGAÇÃO ENTRE AS QUATRO ÁREAS PRINCIPAIS
 
                 fun navegarParaSecao(rota: String) {
-
                     navController.navigate(rota) {
-
                         popUpTo(Routes.HOME) {
                             saveState = true
                         }
-
                         launchSingleTop = true
                         restoreState = true
                     }
+                }
+
+                fun voltarParaInicio() {
+                    val voltou = navController.popBackStack(Routes.HOME, false)
+                    if (!voltou) navegarParaSecao(Routes.HOME)
                 }
 
                 NavHost(
@@ -151,7 +148,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    composable(Routes.TERMOS_PRIVACIDADE) {
+                    composable (Routes.TERMOS_PRIVACIDADE) {
                         TermosPrivacidadeScreen(
                             onvoltar = {
                                 navController.popBackStack()
@@ -238,7 +235,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    composable(Routes.NOVA_SENHA) {
+                    composable (Routes.NOVA_SENHA){
                         NovaSenhaScreen(
                             onVoltar = {
                                 navController.popBackStack()
@@ -286,6 +283,9 @@ class MainActivity : ComponentActivity() {
                             },
                             onAbrirPerfil = {
                                 navController.navigate(Routes.PERFIL)
+                            },
+                                onAbrirChefinho = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
@@ -304,13 +304,15 @@ class MainActivity : ComponentActivity() {
                             },
                             onAbrirGeladeira = {
                                 navegarParaSecao(Routes.GELADEIRA)
+                            },
+                            onAbrirChefinho = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
 
-
-
                     composable(Routes.COMUNIDADES) {
+
                         ComunidadesScreen(
                             onAbrirInicio = {
                                 navegarParaSecao(Routes.HOME)
@@ -321,169 +323,11 @@ class MainActivity : ComponentActivity() {
                             onAbrirGeladeira = {
                                 navegarParaSecao(Routes.GELADEIRA)
                             },
-                            onCriarComunidade = {
-                                navController.navigate(Routes.CRIAR_COMUNIDADE)
-                            },
-                            onAbrirComunidade = {
-                                navController.navigate(
-                                    Routes.detalheComunidade("Veganos Criativos")
-                                )
+                            onAbrirChefinho = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
-
-
-
-                    composable(Routes.CRIAR_COMUNIDADE) {
-
-                        CriarComunidadeScreen(
-                            onVoltar = {
-                                navController.popBackStack()
-                            },
-                            onCriarComunidade = { nome, descricao, categoria ->
-
-                                // Criação simulada.
-                                // Posteriormente, enviaremos os dados ao ViewModel e à API.
-
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Comunidade criada com sucesso!",
-                                    Toast.LENGTH_LONG
-                                ).show()
-
-                                navController.popBackStack()
-                            },
-                            onAbrirInicio = {
-                                navegarParaSecao(Routes.HOME)
-                            },
-                            onAbrirBusca = {
-                                navegarParaSecao(Routes.BUSCA)
-                            },
-                            onAbrirComunidades = {
-                                navegarParaSecao(Routes.COMUNIDADES)
-                            },
-                            onAbrirGeladeira = {
-                                navegarParaSecao(Routes.GELADEIRA)
-                            }
-                        )
-                    }
-
-
-                    composable(
-                        route = Routes.DETALHE_COMUNIDADE,
-                        arguments = listOf(
-                            navArgument("nomeComunidade") {
-                                type = NavType.StringType
-                            }
-                        )
-                    ) { backStackEntry ->
-
-                        val nomeComunidade =
-                            backStackEntry.arguments?.getString("nomeComunidade")
-                                ?: "Veganos Criativos"
-
-                        DetalheComunidadeScreen(
-                            nomeComunidade = nomeComunidade,
-
-                            onVoltar = {
-                                navController.popBackStack()
-                            },
-
-                            onAbrirReceita = { receitaId ->
-                                navController.navigate(
-                                    Routes.detalheReceitaComunidade(receitaId)
-                                )
-                            },
-
-                            onDenunciar = {
-                                navController.navigate(
-                                    Routes.denunciarComunidade(nomeComunidade)
-                                )
-                            },
-
-                            onAbrirInicio = {
-                                navegarParaSecao(Routes.HOME)
-                            },
-
-                            onAbrirBusca = {
-                                navegarParaSecao(Routes.BUSCA)
-                            },
-
-                            onAbrirGeladeira = {
-                                navegarParaSecao(Routes.GELADEIRA)
-                            }
-                        )
-                    }
-
-                    composable(
-                        route = Routes.DETALHE_RECEITA_COMUNIDADE,
-                        arguments = listOf(
-                            navArgument("receitaId") {
-                                type = NavType.StringType
-                            }
-                        )
-                    ) { backStackEntry ->
-
-                        val receitaId = backStackEntry.arguments
-                            ?.getString("receitaId")
-                            ?: "pao-de-queijo-vegano"
-
-                        DetalheReceitaComunidadeScreen(
-                            receitaId = receitaId,
-                            onVoltar = {
-                                navController.popBackStack()
-                            },
-                            onInicioClick = {
-                                navegarParaSecao(Routes.HOME)
-                            },
-                            onBuscarClick = {
-                                navegarParaSecao(Routes.BUSCA)
-                            },
-                            onComunidadesClick = {
-                                navegarParaSecao(Routes.COMUNIDADES)
-                            },
-                            onGeladeiraClick = {
-                                navegarParaSecao(Routes.GELADEIRA)
-                            }
-                        )
-                    }
-
-
-                    composable(
-                        route = Routes.DENUNCIAR_COMUNIDADE,
-                        arguments = listOf(
-                            navArgument("nomeComunidade") {
-                                type = NavType.StringType
-                            }
-                        )
-                    ) { backStackEntry ->
-
-                        val nomeComunidade =
-                            backStackEntry.arguments?.getString("nomeComunidade") ?: ""
-
-                        DenunciarComunidadeScreen(
-                            nomeComunidade = nomeComunidade,
-                            onCancelar = {
-                                navController.popBackStack()
-                            },
-                            onEnviarDenuncia = { motivo, detalhes ->
-
-                                // Denúncia simulada.
-                                // Posteriormente, enviaremos os dados ao ViewModel e à API.
-
-                                Toast.makeText(
-                                    this@MainActivity,
-                                    "Denúncia enviada para análise.",
-                                    Toast.LENGTH_LONG
-                                ).show()
-
-                                navController.popBackStack()
-                            }
-                        )
-                    }
-
-
-                    // TELA GELADEIRA
 
                     composable(Routes.GELADEIRA) {
 
@@ -497,48 +341,11 @@ class MainActivity : ComponentActivity() {
                             onAbrirComunidades = {
                                 navegarParaSecao(Routes.COMUNIDADES)
                             },
-                            onAbrirDetalheReceita = { receitaId ->
-                                navController.navigate(
-                                    Routes.detalheReceitaGeladeira(receitaId)
-                                )
+                            onAbrirChefinho = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
-
-
-// DETALHE DA RECEITA DA GELADEIRA
-
-                    composable(
-                        route = Routes.DETALHE_RECEITA_GELADEIRA,
-                        arguments = listOf(
-                            navArgument("receitaId") {
-                                type = NavType.LongType
-                            }
-                        )
-                    ) { backStackEntry ->
-
-                        val receitaId = backStackEntry.arguments
-                            ?.getLong("receitaId") ?: 0L
-
-                        DetalheReceitaGeladeiraScreen(
-                            receitaId = receitaId,
-                            onVoltar = {
-                                navController.popBackStack()
-                            },
-                            onAbrirInicio = {
-                                navegarParaSecao(Routes.HOME)
-                            },
-                            onAbrirBusca = {
-                                navegarParaSecao(Routes.BUSCA)
-                            },
-                            onAbrirComunidades = {
-                                navegarParaSecao(Routes.COMUNIDADES)
-                            }
-                        )
-                    }
-
-
-// DETALHE DAS RECEITAS PRINCIPAIS
 
                     composable(
                         route = Routes.DETALHE_RECEITA,
@@ -549,8 +356,7 @@ class MainActivity : ComponentActivity() {
                         )
                     ) { backStackEntry ->
 
-                        val receitaId = backStackEntry.arguments
-                            ?.getLong("receitaId") ?: 0L
+                        val receitaId = backStackEntry.arguments?.getLong("receitaId") ?: 0L
 
                         DetalheReceitaScreen(
                             receitaId = receitaId,
@@ -568,15 +374,14 @@ class MainActivity : ComponentActivity() {
                             },
                             onGeladeiraClick = {
                                 navegarParaSecao(Routes.GELADEIRA)
+                            },
+                            onChefinhoClick = {
+                                navegarParaSecao(Routes.CHEFINHO)
                             }
                         )
                     }
 
-
-// PERFIL DO USUÁRIO
-
                     composable(Routes.PERFIL) {
-
                         PerfilScreen(
                             usuarioId = null,
                             onEditarPerfil = {
@@ -586,15 +391,15 @@ class MainActivity : ComponentActivity() {
                                 navController.navigate(Routes.EDITAR_INFORMACOES)
                             },
                             onAbrirReceita = { receitaId ->
-                                navController.navigate(
-                                    Routes.detalheReceita(receitaId)
-                                )
-                            }
+                                navController.navigate(Routes.detalheReceita(receitaId))
+                            },
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) }
                         )
                     }
-
-
-// PERFIL DE OUTRO USUÁRIO
 
                     composable(
                         route = Routes.PERFIL_USUARIO,
@@ -604,24 +409,22 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     ) { backStackEntry ->
-
                         PerfilScreen(
                             usuarioId = backStackEntry.arguments?.getLong("usuarioId"),
                             onEditarPerfil = {},
                             onAbrirConfiguracoes = {},
                             onAbrirReceita = { receitaId ->
-                                navController.navigate(
-                                    Routes.detalheReceita(receitaId)
-                                )
-                            }
+                                navController.navigate(Routes.detalheReceita(receitaId))
+                            },
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) }
                         )
                     }
 
-
-// EDITAR PERFIL
-
                     composable(Routes.EDITAR_PERFIL) {
-
                         EditarPerfilScreen(
                             onVoltar = {
                                 navController.popBackStack()
@@ -632,28 +435,18 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-
-// EDITAR INFORMAÇÕES
-
                     composable(Routes.EDITAR_INFORMACOES) {
-
                         EditarInformacoesScreen(
                             onVoltar = {
                                 navController.popBackStack()
                             },
                             onConfirmarAlteracao = { email ->
                                 navController.navigate(
-                                    Routes.CONFIRMAR_ALTERACAO.replace(
-                                        "{email}",
-                                        Uri.encode(email)
-                                    )
+                                    Routes.CONFIRMAR_ALTERACAO.replace("{email}", Uri.encode(email))
                                 )
                             }
                         )
                     }
-
-
-// CONFIRMAR ALTERAÇÃO
 
                     composable(
                         route = Routes.CONFIRMAR_ALTERACAO,
@@ -663,7 +456,6 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     ) { backStackEntry ->
-
                         VerificacaoCodigoScreen(
                             email = backStackEntry.arguments?.getString("email") ?: "",
                             onVerificarClick = { codigo ->
@@ -675,11 +467,19 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-
-// RECEITAS RÁPIDAS
+                    composable(Routes.CHEFINHO) {
+                        ChefinhoScreen(
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirReceita = { receitaId ->
+                                navController.navigate(Routes.detalheReceita(receitaId))
+                            }
+                        )
+                    }
 
                     composable(Routes.RECEITAS_RAPIDAS) {
-
                         ReceitasRapidasScreen(
                             onVoltar = {
                                 navController.popBackStack()
@@ -698,555 +498,573 @@ class MainActivity : ComponentActivity() {
 }
 
 
-    private val Fundo = Color(0xFFFFFCF8)
-    private val Marrom = Color(0xFF38251A)
-    private val CinzaTexto = Color(0xFF9A887D)
-    private val Verde = Color(0xFF6BC2A5)
-    private val VerdeEscuro = Color(0xFF57AE91)
-    private val Borda = Color(0xFFEDE2D0)
-    private val Amarelo = Color(0xFFE7A52E)
-    private val VermelhoErro = Color(0xFFB3261E)
 
-    @Composable
-    fun LoginScreen(
-        onCadastrarClick: () -> Unit,
-        onEsqueceuSenhaClick: () -> Unit,
-        onLoginSucesso: () -> Unit
+private val Fundo = Color(0xFFFFFCF8)
+private val Marrom = Color(0xFF38251A)
+private val CinzaTexto = Color(0xFF9A887D)
+private val Verde = Color(0xFF6BC2A5)
+private val VerdeEscuro = Color(0xFF57AE91)
+private val Borda = Color(0xFFEDE2D0)
+private val Amarelo = Color(0xFFE7A52E)
+private val VermelhoErro = Color(0xFFB3261E)
+
+@Composable
+fun LoginScreen(
+    onCadastrarClick: () -> Unit,
+    onEsqueceuSenhaClick: () -> Unit,
+    onLoginSucesso: () -> Unit
+) {
+
+    var email by rememberSaveable { mutableStateOf("") }
+
+    var senha by rememberSaveable { mutableStateOf("") }
+
+    var senhaVisivel by rememberSaveable { mutableStateOf(false) }
+
+    var tentouEntrar by rememberSaveable { mutableStateOf(false) }
+
+    var emailFoiValidado by rememberSaveable { mutableStateOf(false) }
+
+    var mensagemResultado by rememberSaveable { mutableStateOf("") }
+    var carregandoLogin by rememberSaveable { mutableStateOf(false) }
+
+    val emailFocusRequester = remember {
+        FocusRequester()
+    }
+
+    val senhaFocusRequester = remember {
+        FocusRequester()
+    }
+
+    val focusManager = LocalFocusManager.current
+
+
+    // VALIDAÇÕES DE CAMPO
+
+    val emailValido= validarEmail(email)
+    val senhaValida = validarSenha(senha)
+
+
+    val formularioValido = emailValido && senhaValida
+
+    val mostrarErroEmail =
+        email.isNotBlank() && (emailFoiValidado || tentouEntrar) && !emailValido
+
+    val mostrarErroSenha =
+        tentouEntrar && !senhaValida
+
+    val context = LocalContext.current
+    val emailDataStore = remember {
+        EmailDataStore(context)
+    }
+    val coroutineScope = rememberCoroutineScope()
+
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Fundo)
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
 
-        var email by rememberSaveable { mutableStateOf("") }
+        // HERO
 
-        var senha by rememberSaveable { mutableStateOf("") }
-
-        var senhaVisivel by rememberSaveable { mutableStateOf(false) }
-
-        var tentouEntrar by rememberSaveable { mutableStateOf(false) }
-
-        var emailFoiValidado by rememberSaveable { mutableStateOf(false) }
-
-        var mensagemResultado by rememberSaveable { mutableStateOf("") }
-
-        val emailFocusRequester = remember {
-            FocusRequester()
-        }
-
-        val senhaFocusRequester = remember {
-            FocusRequester()
-        }
-
-        val focusManager = LocalFocusManager.current
+        HeroArea()
 
 
-        // VALIDAÇÕES DE CAMPO
-
-        val emailValido = validarEmail(email)
-        val senhaValida = validarSenha(senha)
-
-
-        val formularioValido = emailValido && senhaValida
-
-        val mostrarErroEmail =
-            email.isNotBlank() && (emailFoiValidado || tentouEntrar) && !emailValido
-
-        val mostrarErroSenha =
-            tentouEntrar && !senhaValida
-
-        val context = LocalContext.current
-        val emailDataStore = remember {
-            EmailDataStore(context)
-        }
-        val coroutineScope = rememberCoroutineScope()
-
+        // FORMULÁRIO
 
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Fundo)
-                .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .navigationBarsPadding()
+                .fillMaxWidth()
+                .padding(
+                    start = 30.dp,
+                    end = 30.dp,
+                    top = 18.dp,
+                    bottom = 12.dp
+                )
         ) {
 
-            // HERO
+            // TÍTULO
 
-            HeroArea()
+            Text(
+                text = "Bem-vindo de volta!",
+                color = Marrom,
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Bold,
+                fontFamily = FontFamily.Serif
+            )
 
+            Spacer(
+                modifier = Modifier.height(6.dp)
+            )
 
-            // FORMULÁRIO
+            Text(
+                text = "Entre na sua conta para continuar",
+                color = CinzaTexto,
+                fontSize = 17.sp
+            )
 
-            Column(
+            Spacer(
+                modifier = Modifier.height(18.dp)
+            )
+
+            // E-MAIL
+
+            Text(
+                text = "E-mail",
+                color = Marrom,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(
+                modifier = Modifier.height(8.dp)
+            )
+
+            OutlinedTextField(
+                value = email,
+
+                onValueChange = {
+                    email = it
+                    mensagemResultado = ""
+                },
+
+                modifier = Modifier.fillMaxWidth()
+                    .focusRequester(emailFocusRequester)
+                    .onFocusChanged { foco ->
+                        if (!foco.isFocused) {
+                            emailFoiValidado = true
+                        }
+                    },
+
+                placeholder = {
+                    Text(
+                        text = "seu@email",
+                        color = CinzaTexto,
+                        fontSize = 17.sp
+                    )
+                },
+
+                singleLine = true,
+
+                isError = mostrarErroEmail,
+
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Email,
+                    imeAction = ImeAction.Next
+                ),
+
+                keyboardActions = KeyboardActions(
+                    onNext = {
+                       emailFoiValidado = true
+
+                        if (emailValido) {
+                            senhaFocusRequester.requestFocus()
+                        } else {
+                            emailFocusRequester.requestFocus()
+                        }
+                    }
+                ),
+
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = Borda,
+                    focusedBorderColor = Verde,
+                    errorBorderColor = VermelhoErro,
+                    unfocusedContainerColor = Fundo,
+                    focusedContainerColor = Fundo,
+                    errorContainerColor = Fundo,
+                    cursorColor = Verde
+                ),
+
+                supportingText = {
+                    if (mostrarErroEmail) {
+                        Text(
+                            text = "E-mail inválido. Use apenas letras minúsculas e números antes de @gmail.com, seguindo as regras de cadastro.",
+                            color = VermelhoErro,
+                            modifier = Modifier.padding(top = 5.dp)
+                        )
+                    }
+                }
+            )
+
+            Spacer(
+                modifier = Modifier.height(12.dp)
+            )
+
+            // SENHA
+
+            Text(
+                text = "Senha",
+                color = Marrom,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            Spacer(
+                modifier = Modifier.height(8.dp)
+            )
+
+            OutlinedTextField(
+                value = senha,
+
+                onValueChange = {
+                    senha = it
+                },
+
+                modifier = Modifier.fillMaxWidth()
+                    .focusRequester(senhaFocusRequester),
+
+                placeholder = {
+                    Text(
+                        text = "Digite sua senha",
+                        color = CinzaTexto,
+                        fontSize = 17.sp
+                    )
+                },
+
+                singleLine = true,
+
+                isError = mostrarErroSenha,
+
+                visualTransformation = if (senhaVisivel) {
+                    VisualTransformation.None
+                } else {
+                    PasswordVisualTransformation()
+                },
+
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done
+                ),
+
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        tentouEntrar = true
+                        focusManager.clearFocus()
+                    }
+                ),
+
+                trailingIcon = {
+                    TextButton(
+                        onClick = {
+                            senhaVisivel = !senhaVisivel
+                        }
+                    ) {
+                        Text(
+                            text = if (senhaVisivel) {
+                                "Ocultar"
+                            } else {
+                                "Mostrar"
+                            },
+                            color = Verde,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                },
+
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                    18.dp
+                ),
+
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = Borda,
+                    focusedBorderColor = Verde,
+                    errorBorderColor = VermelhoErro,
+                    unfocusedContainerColor = Fundo,
+                    focusedContainerColor = Fundo,
+                    errorContainerColor = Fundo,
+                    cursorColor = Verde
+                ),
+
+                supportingText = {
+                    if (mostrarErroSenha) {
+                        Text(
+                            text = "A senha deve possuir pelo menos 8 caracteres, uma letra maiúscula, um número e um caractere especial.",
+                            color = VermelhoErro
+                        )
+                    }
+                }
+            )
+
+            // ESQUECEU A SENHA
+
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(
-                        start = 30.dp,
-                        end = 30.dp,
-                        top = 18.dp,
-                        bottom = 12.dp
-                    )
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.End
             ) {
+                TextButton(
+                    onClick = {
+                        onEsqueceuSenhaClick()
+                    }
+                ) {
+                    Text(
+                        text = "Esqueci a senha",
+                        color = Verde,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
 
-                // TÍTULO
+            Spacer(
+                modifier = Modifier.height(10.dp)
+            )
 
-                Text(
-                    text = "Bem-vindo de volta!",
-                    color = Marrom,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Serif
+            // BOTÃO ENTRAR
+
+            Button(
+                onClick = {
+                    tentouEntrar = true
+                    emailFoiValidado = true
+                    mensagemResultado = ""
+
+                    when {
+
+                        !emailValido -> {
+                            emailFocusRequester.requestFocus()
+                        }
+
+                        !senhaValida -> {
+                            senhaFocusRequester.requestFocus()
+                        }
+                        else -> {
+                            focusManager.clearFocus()
+                            carregandoLogin = true
+
+                            coroutineScope.launch {
+                                try {
+                                    AutenticacaoRepository.entrar(
+                                        context = context,
+                                        email = email.trim(),
+                                        senha = senha
+                                    )
+                                    emailDataStore.salvarEmail(email.trim())
+                                    onLoginSucesso()
+                                } catch (erro: Exception) {
+                                    mensagemResultado = erro.message ?: "Não foi possível entrar na sua conta."
+                                } finally {
+                                    carregandoLogin = false
+                                }
+                            }
+                        }
+                    }
+                },
+
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                enabled = !carregandoLogin,
+
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                    18.dp
+                ),
+
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Verde,
+                    disabledContentColor = Verde.copy(
+                        alpha = 0.45f
+                    ),
+                    contentColor = Color.White,
+                    disabledContainerColor = Color.White.copy(
+                        alpha = 0.75f
+                    )
                 )
-
-                Spacer(
-                    modifier = Modifier.height(6.dp)
-                )
-
+            ) {
                 Text(
-                    text = "Entre na sua conta para continuar",
+                    text = if (carregandoLogin) "Entrando..." else "Entrar",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            if (mensagemResultado.isNotBlank()) {
+                Text(
+                    text = mensagemResultado,
+                    color = VermelhoErro,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 10.dp)
+                )
+            }
+
+            // CADASTRO
+
+            Spacer(
+                modifier = Modifier.height(4.dp)
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Não tem conta?",
                     color = CinzaTexto,
                     fontSize = 17.sp
                 )
 
-                Spacer(
-                    modifier = Modifier.height(18.dp)
-                )
-
-                // E-MAIL
-
-                Text(
-                    text = "E-mail",
-                    color = Marrom,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Spacer(
-                    modifier = Modifier.height(8.dp)
-                )
-
-                OutlinedTextField(
-                    value = email,
-
-                    onValueChange = {
-                        email = it
-                        mensagemResultado = ""
-                    },
-
-                    modifier = Modifier.fillMaxWidth()
-                        .focusRequester(emailFocusRequester)
-                        .onFocusChanged { foco ->
-                            if (!foco.isFocused) {
-                                emailFoiValidado = true
-                            }
-                        },
-
-                    placeholder = {
-                        Text(
-                            text = "seu@email",
-                            color = CinzaTexto,
-                            fontSize = 17.sp
-                        )
-                    },
-
-                    singleLine = true,
-
-                    isError = mostrarErroEmail,
-
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email,
-                        imeAction = ImeAction.Next
-                    ),
-
-                    keyboardActions = KeyboardActions(
-                        onNext = {
-                            emailFoiValidado = true
-
-                            if (emailValido) {
-                                senhaFocusRequester.requestFocus()
-                            } else {
-                                emailFocusRequester.requestFocus()
-                            }
-                        }
-                    ),
-
-                    shape = RoundedCornerShape(18.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = Borda,
-                        focusedBorderColor = Verde,
-                        errorBorderColor = VermelhoErro,
-                        unfocusedContainerColor = Fundo,
-                        focusedContainerColor = Fundo,
-                        errorContainerColor = Fundo,
-                        cursorColor = Verde
-                    ),
-
-                    supportingText = {
-                        if (mostrarErroEmail) {
-                            Text(
-                                text = "E-mail inválido. Use apenas letras minúsculas e números antes de @gmail.com, seguindo as regras de cadastro.",
-                                color = VermelhoErro,
-                                modifier = Modifier.padding(top = 5.dp)
-                            )
-                        }
-                    }
-                )
-
-                Spacer(
-                    modifier = Modifier.height(12.dp)
-                )
-
-                // SENHA
-
-                Text(
-                    text = "Senha",
-                    color = Marrom,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Spacer(
-                    modifier = Modifier.height(8.dp)
-                )
-
-                OutlinedTextField(
-                    value = senha,
-
-                    onValueChange = {
-                        senha = it
-                    },
-
-                    modifier = Modifier.fillMaxWidth()
-                        .focusRequester(senhaFocusRequester),
-
-                    placeholder = {
-                        Text(
-                            text = "Digite sua senha",
-                            color = CinzaTexto,
-                            fontSize = 17.sp
-                        )
-                    },
-
-                    singleLine = true,
-
-                    isError = mostrarErroSenha,
-
-                    visualTransformation = if (senhaVisivel) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
-
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done
-                    ),
-
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            tentouEntrar = true
-                            focusManager.clearFocus()
-                        }
-                    ),
-
-                    trailingIcon = {
-                        TextButton(
-                            onClick = {
-                                senhaVisivel = !senhaVisivel
-                            }
-                        ) {
-                            Text(
-                                text = if (senhaVisivel) {
-                                    "Ocultar"
-                                } else {
-                                    "Mostrar"
-                                },
-                                color = Verde,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    },
-
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                        18.dp
-                    ),
-
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = Borda,
-                        focusedBorderColor = Verde,
-                        errorBorderColor = VermelhoErro,
-                        unfocusedContainerColor = Fundo,
-                        focusedContainerColor = Fundo,
-                        errorContainerColor = Fundo,
-                        cursorColor = Verde
-                    ),
-
-                    supportingText = {
-                        if (mostrarErroSenha) {
-                            Text(
-                                text = "A senha deve possuir pelo menos 8 caracteres, uma letra maiúscula, um número e um caractere especial.",
-                                color = VermelhoErro
-                            )
-                        }
-                    }
-                )
-
-                // ESQUECEU A SENHA
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        onClick = {
-                            onEsqueceuSenhaClick()
-                        }
-                    ) {
-                        Text(
-                            text = "Esqueci a senha",
-                            color = Verde,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                Spacer(
-                    modifier = Modifier.height(10.dp)
-                )
-
-                // BOTÃO ENTRAR
-
-                Button(
-                    onClick = {
-                        tentouEntrar = true
-                        emailFoiValidado = true
-                        mensagemResultado = ""
-
-                        when {
-
-                            !emailValido -> {
-                                emailFocusRequester.requestFocus()
-                            }
-
-                            !senhaValida -> {
-                                senhaFocusRequester.requestFocus()
-                            }
-
-                            else -> {
-                                focusManager.clearFocus()
-
-                                coroutineScope.launch {
-
-                                    emailDataStore.salvarEmail(email.trim())
-
-                                    onLoginSucesso()
-                                }
-
-                                //futuramente chamada para o ViewModel
-                                //ViewModel -> API
-                            }
-                        }
-                    },
-
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(
-                        18.dp
-                    ),
-
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Verde,
-                        disabledContentColor = Verde.copy(
-                            alpha = 0.45f
-                        ),
-                        contentColor = Color.White,
-                        disabledContainerColor = Color.White.copy(
-                            alpha = 0.75f
-                        )
-                    )
+                TextButton(
+                    onClick = onCadastrarClick
                 ) {
                     Text(
-                        text = "Entrar",
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
+                        text = "Cadastre-se",
+                        color = Verde,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
-                }
-
-                // CADASTRO
-
-                Spacer(
-                    modifier = Modifier.height(4.dp)
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Não tem conta?",
-                        color = CinzaTexto,
-                        fontSize = 17.sp
-                    )
-
-                    TextButton(
-                        onClick = onCadastrarClick
-                    ) {
-                        Text(
-                            text = "Cadastre-se",
-                            color = Verde,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
                 }
             }
         }
     }
+}
 
 
 // HERO DA TELA DE LOGIN
 
 
-    @Composable
-    fun HeroArea() {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(190.dp)
-        ) {
-            // Imagem de fundo
-            Image(
-                painter = painterResource(id = R.drawable.hero_area),
-                contentDescription = "Pessoa cozinhando",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            // Escurecimento da imagem
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.38f))
-            )
-
-            // Logo e frase na ordem do protótipo
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 30.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.Start
-            ) {
-                // Logo original
-                Image(
-                    painter = painterResource(
-                        id = R.drawable.logo_panelas
-                    ),
-                    contentDescription = "Logo &Panelas",
-                    modifier = Modifier
-                        .width(270.dp)
-                        .height(70.dp),
-                    contentScale = ContentScale.Fit,
-                    alignment = Alignment.CenterStart
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Frase com as cores do protótipo
-                Text(
-                    text = buildAnnotatedString {
-                        withStyle(
-                            SpanStyle(
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                        ) {
-                            append("Conecte-se pela ")
-                        }
-
-                        withStyle(
-                            SpanStyle(
-                                color = Amarelo,
-                                fontWeight = FontWeight.Bold
-                            )
-                        ) {
-                            append("cozinha.")
-                        }
-                    },
-                    fontFamily = PlayfairDisplay,
-                    fontSize = 27.sp,
-                    lineHeight = 34.sp
-                )
-            }
-        }
-    }
-
-
-    private fun validarEmail(email: String): Boolean {
-
-        val emailNormalizado = email.trim()
-
-        // Precisa terminar exatamente com @gmail.com
-        if (!emailNormalizado.endsWith("@gmail.com")) {
-            return false
-        }
-
-        // Separa o nome de usuário do domínio
-        val nomeUsuario = emailNormalizado.substringBefore("@")
-
-        // Permite somente letras minúsculas, números e pontos.
-        // Não permite pontos no início, no final ou consecutivos.
-        val padraoUsuario = Regex(
-            "^[a-z0-9]+(\\.[a-z0-9]+)*$"
+@Composable
+fun HeroArea() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(190.dp)
+    ) {
+        // Imagem de fundo
+        Image(
+            painter = painterResource(id = R.drawable.hero_area),
+            contentDescription = "Pessoa cozinhando",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
 
-        if (!padraoUsuario.matches(nomeUsuario)) {
-            return false
+        // Escurecimento da imagem
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.38f))
+        )
+
+        // Logo e frase na ordem do protótipo
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 30.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.Start
+        ) {
+            // Logo original
+            Image(
+                painter = painterResource(
+                    id = R.drawable.logo_panelas
+                ),
+                contentDescription = "Logo &Panelas",
+                modifier = Modifier
+                    .width(270.dp)
+                    .height(70.dp),
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.CenterStart
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Frase com as cores do protótipo
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(
+                        SpanStyle(
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    ) {
+                        append("Conecte-se pela ")
+                    }
+
+                    withStyle(
+                        SpanStyle(
+                            color = Amarelo,
+                            fontWeight = FontWeight.Bold
+                        )
+                    ) {
+                        append("cozinha.")
+                    }
+                },
+                fontFamily = PlayfairDisplay,
+                fontSize = 27.sp,
+                lineHeight = 34.sp
+            )
         }
+    }
+}
 
-        // Os pontos não são considerados para o limite de caracteres.
-        val usuarioSemPontos = nomeUsuario.replace(".", "")
 
-        // Gmail exige entre 6 e 30 caracteres no nome de usuário.
-        if (usuarioSemPontos.length !in 6..30) {
-            return false
-        }
+private fun validarEmail(email: String): Boolean {
 
-        // Conta letras e números.
-        val quantidadeLetras = usuarioSemPontos.count {
-            it in 'a'..'z'
-        }
+    val emailNormalizado = email.trim()
 
-        val quantidadeNumeros = usuarioSemPontos.count {
-            it in '0'..'9'
-        }
-
-        // Não permite nomes de usuário compostos somente por números.
-        if (quantidadeLetras == 0) {
-            return false
-        }
-
-        // Não permite somente uma letra acompanhada de números.
-        if (quantidadeLetras == 1 && quantidadeNumeros > 0) {
-            return false
-        }
-
-        return true
+    // Precisa terminar exatamente com @gmail.com
+    if (!emailNormalizado.endsWith("@gmail.com")) {
+        return false
     }
 
-    private fun validarSenha(senha: String): Boolean {
-        val temMaiuscula = senha.any { it.isUpperCase() }
-        val temNumero = senha.any { it.isDigit() }
-        val temEspecial = senha.any {
-            !it.isLetterOrDigit() && !it.isWhitespace()
-        }
+    // Separa o nome de usuário do domínio
+    val nomeUsuario = emailNormalizado.substringBefore("@")
 
-        return senha.length >= 8 &&
-                temMaiuscula &&
-                temNumero &&
-                temEspecial
+    // Permite somente letras minúsculas, números e pontos.
+    // Não permite pontos no início, no final ou consecutivos.
+    val padraoUsuario = Regex(
+        "^[a-z0-9]+(\\.[a-z0-9]+)*$"
+    )
+
+    if (!padraoUsuario.matches(nomeUsuario)) {
+        return false
     }
+
+    // Os pontos não são considerados para o limite de caracteres.
+    val usuarioSemPontos = nomeUsuario.replace(".", "")
+
+    // Gmail exige entre 6 e 30 caracteres no nome de usuário.
+    if (usuarioSemPontos.length !in 6..30) {
+        return false
+    }
+
+    // Conta letras e números.
+    val quantidadeLetras = usuarioSemPontos.count {
+        it in 'a'..'z'
+    }
+
+    val quantidadeNumeros = usuarioSemPontos.count {
+        it in '0'..'9'
+    }
+
+    // Não permite nomes de usuário compostos somente por números.
+    if (quantidadeLetras == 0) {
+        return false
+    }
+
+    // Não permite somente uma letra acompanhada de números.
+    if (quantidadeLetras == 1 && quantidadeNumeros > 0) {
+        return false
+    }
+
+    return true
+}
+
+private fun validarSenha(senha: String): Boolean {
+    val temMaiuscula = senha.any { it.isUpperCase() }
+    val temNumero = senha.any { it.isDigit() }
+    val temEspecial = senha.any {
+        !it.isLetterOrDigit() && !it.isWhitespace()
+    }
+
+    return senha.length >= 8 &&
+            temMaiuscula &&
+            temNumero &&
+            temEspecial
+}

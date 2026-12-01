@@ -530,34 +530,55 @@ private fun IndicadorSeparacao(
 }
 
 
-
 private fun validarEmail(email: String): Boolean {
 
-    val emailLimpo = email.trim()
+    val emailNormalizado = email.trim()
 
-    val padraoEmail = Regex("^[a-z]+[a-z0-9]*@gmail\\.com$")
-
-    if (!padraoEmail.matches(emailLimpo)) {
+    // Precisa terminar exatamente com @gmail.com
+    if (!emailNormalizado.endsWith("@gmail.com")) {
         return false
     }
 
-    val usuario = emailLimpo.substringBefore("@")
+    // Separa o nome de usuário do domínio
+    val nomeUsuario = emailNormalizado.substringBefore("@")
 
-    val quantidadeLetras = usuario.count {
+    // Permite somente letras minúsculas, números e pontos.
+    // Não permite pontos no início, no final ou consecutivos.
+    val padraoUsuario = Regex(
+        "^[a-z0-9]+(\\.[a-z0-9]+)*$"
+    )
+
+    if (!padraoUsuario.matches(nomeUsuario)) {
+        return false
+    }
+
+    // Os pontos não são considerados para o limite de caracteres.
+    val usuarioSemPontos = nomeUsuario.replace(".", "")
+
+    // Gmail exige entre 6 e 30 caracteres no nome de usuário.
+    if (usuarioSemPontos.length !in 6..30) {
+        return false
+    }
+
+    // Conta letras e números.
+    val quantidadeLetras = usuarioSemPontos.count {
         it in 'a'..'z'
     }
 
-    val quantidadeNumeros = usuario.count {
+    val quantidadeNumeros = usuarioSemPontos.count {
         it in '0'..'9'
     }
 
+    // Não permite nomes de usuário compostos somente por números.
     if (quantidadeLetras == 0) {
         return false
     }
 
+    // Não permite somente uma letra acompanhada de números.
     if (quantidadeLetras == 1 && quantidadeNumeros > 0) {
         return false
     }
 
     return true
 }
+
