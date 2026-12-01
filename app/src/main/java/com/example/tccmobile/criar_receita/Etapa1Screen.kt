@@ -1,0 +1,469 @@
+package com.example.tccmobile.criar_receita
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// ---------- Cores ----------
+private val Background = Color(0xFFF9F7F3)
+private val Green = Color(0xFF8BC1A0)
+private val Sand = Color(0xFFF5E1BD)
+private val Brown = Color(0xFF4A2F23)
+private val Orange = Color(0xFFE8A84C)
+private val Border = Color(0xFF7A6A62)
+private val BorderLight = Color(0xFFE6DFD8)
+private val Hint = Color(0xFF9A918B)
+private val Required = Color(0xFFD94F3D)
+
+// ---------- Tela ----------
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NovaReceitaScreen(
+    onClose: () -> Unit = {},
+    onNext: () -> Unit = {},
+) {
+    var nome by remember { mutableStateOf("Bolo Formigueiro Caseiro") }
+    var descricao by remember { mutableStateOf("") }
+    var categoria by remember { mutableStateOf("Almoço") }
+    var dificuldade by remember { mutableStateOf("Fácil") }
+    var custo by remember { mutableStateOf("Econômico") }
+    var tempo by remember { mutableStateOf("45") }
+    var porcoes by remember { mutableStateOf("8") }
+
+    val categorias = listOf("Bolos", "Almoço", "Café", "Sobremesas", "Sopas", "Lanches")
+
+    Scaffold(
+        containerColor = Background,
+        topBar = { NovaReceitaTopBar(onClose, onNext) },
+        bottomBar = { BottomBar() },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+        ) {
+            Spacer(Modifier.height(16.dp))
+            StepIndicator(currentStep = 1, totalSteps = 3)
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                "Informações da receita",
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 26.sp,
+                color = Brown,
+            )
+            Spacer(Modifier.height(20.dp))
+
+            // Foto / vídeo
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                MediaPicker(
+                    modifier = Modifier.weight(1f),
+                    label = "Toque para tirar foto",
+                    onClick = { /* TODO: abrir câmera */ },
+                    icon = { /* TODO: ícone de câmera */ },
+                )
+                MediaPicker(
+                    modifier = Modifier.weight(1f),
+                    label = "Adicionar vídeo",
+                    onClick = { /* TODO: abrir seletor de vídeo */ },
+                    icon = { /* TODO: ícone de vídeo */ },
+                )
+            }
+
+            Spacer(Modifier.height(24.dp))
+            FieldLabel("Nome da receita", required = true)
+            AppTextField(
+                value = nome,
+                onValueChange = { nome = it },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(Modifier.height(24.dp))
+            FieldLabel("Descrição")
+            AppTextField(
+                value = descricao,
+                onValueChange = { descricao = it },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(92.dp),
+                placeholder = "Uma receita clássica, fofinha e muito fácil de fazer no café da tarde...",
+                borderColor = BorderLight,
+                singleLine = false,
+            )
+
+            Spacer(Modifier.height(24.dp))
+            FieldLabel("Categoria")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                categorias.forEach { item ->
+                    CategoryChip(
+                        text = item,
+                        selected = item == categoria,
+                        onClick = { categoria = item },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f)) {
+                    FieldLabel("Dificuldade")
+                    DropdownField(
+                        value = dificuldade,
+                        options = listOf("Fácil", "Médio", "Difícil"),
+                        onSelected = { dificuldade = it },
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    FieldLabel("Custo")
+                    DropdownField(
+                        value = custo,
+                        options = listOf("Econômico", "Moderado", "Caro"),
+                        onSelected = { custo = it },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.weight(1f)) {
+                    FieldLabel("Tempo (min)")
+                    AppTextField(
+                        value = tempo,
+                        onValueChange = { tempo = it.filter(Char::isDigit) },
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardType = KeyboardType.Number,
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    FieldLabel("Porções")
+                    AppTextField(
+                        value = porcoes,
+                        onValueChange = { porcoes = it.filter(Char::isDigit) },
+                        modifier = Modifier.fillMaxWidth(),
+                        keyboardType = KeyboardType.Number,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+            Button(
+                onClick = onNext,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White),
+            ) {
+                Text("Próximo: Ingredientes", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.size(20.dp)) {
+                    // TODO: ícone de seta para a direita
+                }
+            }
+            Spacer(Modifier.height(32.dp))
+        }
+    }
+}
+
+// ---------- Top bar ----------
+@Composable
+private fun NovaReceitaTopBar(onClose: () -> Unit, onNext: () -> Unit) {
+    Surface(color = Color.White, shadowElevation = 1.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(24.dp)
+                    .clickable(onClick = onClose),
+            ) {
+                // TODO: ícone de fechar (X)
+            }
+            Spacer(Modifier.width(18.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Nova Receita", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Brown)
+                Text("Etapa 1 de 3", fontSize = 14.sp, color = Hint)
+            }
+            Button(
+                onClick = onNext,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Color.White),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            ) {
+                Text("Próximo", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepIndicator(currentStep: Int, totalSteps: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        repeat(totalSteps) { index ->
+            Box(
+                Modifier
+                    .weight(1f)
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(if (index < currentStep) Green else Sand)
+            )
+        }
+    }
+}
+
+// ---------- Componentes ----------
+@Composable
+private fun MediaPicker(
+    modifier: Modifier,
+    label: String,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    val dashColor = BorderLight
+    Column(
+        modifier = modifier
+            .height(122.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .drawBehind {
+                drawRoundRect(
+                    color = dashColor,
+                    cornerRadius = CornerRadius(16.dp.toPx()),
+                    style = Stroke(
+                        width = 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f)),
+                    ),
+                )
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.size(32.dp)) { icon() }
+        Spacer(Modifier.height(8.dp))
+        Text(label, color = Hint, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun FieldLabel(text: String, required: Boolean = false) {
+    Row(Modifier.padding(bottom = 8.dp)) {
+        Text(text, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Brown)
+        if (required) {
+            Text(" *", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Required)
+        }
+    }
+}
+
+@Composable
+private fun AppTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    borderColor: Color = Border,
+    singleLine: Boolean = true,
+    keyboardType: KeyboardType = KeyboardType.Text,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        singleLine = singleLine,
+        shape = RoundedCornerShape(14.dp),
+        textStyle = TextStyle(fontSize = 18.sp, color = Brown),
+        placeholder = placeholder?.let { { Text(it, color = Hint, fontSize = 18.sp) } },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = Color.White,
+            unfocusedContainerColor = Color.White,
+            focusedBorderColor = Green,
+            unfocusedBorderColor = borderColor,
+            cursorColor = Green,
+        ),
+    )
+}
+
+@Composable
+private fun CategoryChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = if (selected) Orange else Color.White,
+        border = if (selected) null else BorderStroke(1.dp, BorderLight),
+    ) {
+        Text(
+            text,
+            modifier = Modifier.padding(horizontal = 30.dp, vertical = 14.dp),
+            color = if (selected) Color.White else Brown,
+            fontWeight = FontWeight.Medium,
+            fontSize = 17.sp,
+        )
+    }
+}
+
+@Composable
+private fun DropdownField(
+    value: String,
+    options: List<String>,
+    onSelected: (String) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            onClick = { expanded = true },
+            shape = RoundedCornerShape(14.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, BorderLight),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(value, fontSize = 18.sp, color = Brown, modifier = Modifier.weight(1f))
+                Box(Modifier.size(24.dp)) {
+                    // TODO: ícone de seta para baixo
+                }
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        onSelected(option)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+// ---------- Bottom bar ----------
+@Composable
+private fun BottomBar() {
+    Box(Modifier.fillMaxWidth()) {
+        Surface(color = Background, modifier = Modifier.fillMaxWidth()) {
+            Column {
+                HorizontalDivider(color = BorderLight)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BottomItem(Modifier.weight(1f), "Início") { /* TODO: ícone home */ }
+                    BottomItem(Modifier.weight(1f), "Buscar") { /* TODO: ícone busca */ }
+                    Spacer(Modifier.weight(0.8f)) // espaço do botão central
+                    BottomItem(Modifier.weight(1.2f), "Comunidades") { /* TODO: ícone comunidades */ }
+                    BottomItem(Modifier.weight(1f), "Geladeira") { /* TODO: ícone geladeira */ }
+                }
+            }
+        }
+        FloatingActionButton(
+            onClick = { /* TODO: nova receita */ },
+            shape = CircleShape,
+            containerColor = Green,
+            contentColor = Color.White,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .offset(y = (-26).dp)
+                .size(64.dp),
+        ) {
+            Box(Modifier.size(30.dp)) {
+                // TODO: ícone de "+"
+            }
+        }
+    }
+}
+
+@Composable
+private fun BottomItem(
+    modifier: Modifier,
+    label: String,
+    icon: @Composable () -> Unit,
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(28.dp)) { icon() }
+        Spacer(Modifier.height(4.dp))
+        Text(label, color = Hint, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Preview(showBackground = true, widthDp = 390, heightDp = 844)
+@Composable
+private fun NovaReceitaPreview() {
+    MaterialTheme { NovaReceitaScreen() }
+}
