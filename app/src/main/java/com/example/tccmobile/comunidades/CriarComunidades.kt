@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -106,11 +108,9 @@ fun CriarComunidadeScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .background(
-                            Color(0xFFF5EEE5),
-                            CircleShape
-                        )
+                        .size(38.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFF8F5EF))
                         .clickable {
                             onVoltar()
                         },
@@ -119,7 +119,9 @@ fun CriarComunidadeScreen(
                     Text(
                         text = "‹",
                         color = MarromCriarComunidade,
-                        fontSize = 27.sp
+                        fontSize = 32.sp,
+                        lineHeight = 32.sp,
+                        modifier = Modifier.offset(y = (-1).dp)
                     )
                 }
 

@@ -1,3 +1,4 @@
+
 package com.example.tccmobile.comunidades
 
 import androidx.compose.foundation.BorderStroke
@@ -14,8 +15,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -28,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +49,7 @@ private data class MembroComunidade(
 )
 
 private data class ReceitaComunidade(
+    val id: String,
     val nome: String,
     val autor: String,
     val iniciaisAutor: String,
@@ -66,6 +65,7 @@ private data class ReceitaComunidade(
 @Composable
 fun DetalheComunidadeScreen(
     nomeComunidade: String,
+    onAbrirReceita: (String) -> Unit,
     onVoltar: () -> Unit,
     onDenunciar: () -> Unit,
     onAbrirInicio: () -> Unit,
@@ -74,30 +74,54 @@ fun DetalheComunidadeScreen(
     onEditarComunidade: () -> Unit = {},
     onCompartilhar: () -> Unit = {}
 ) {
-    var abaSelecionada by remember { mutableStateOf("Receitas") }
-    var participando by remember { mutableStateOf(false) }
-    var menuAberto by remember { mutableStateOf(false) }
+    var abaSelecionada by remember {
+        mutableStateOf("Receitas")
+    }
+
+    var participando by remember {
+        mutableStateOf(false)
+    }
+
+    var receitasSalvas by remember {
+        mutableStateOf(setOf<String>())
+    }
 
     val membros = remember {
         listOf(
             MembroComunidade(
-                "Mariana Lima", "ML", "Moderadora", 89,
-                Color(0xFFF8D9D8), true
+                "Mariana Lima",
+                "ML",
+                "Moderadora",
+                89,
+                Color(0xFFF8D9D8),
+                true
             ),
             MembroComunidade(
-                "Ana Costa", "AC", "Membro", 47,
+                "Ana Costa",
+                "AC",
+                "Membro",
+                47,
                 Color(0xFFC8E8DF)
             ),
             MembroComunidade(
-                "Pedro Souza", "PS", "Membro", 31,
+                "Pedro Souza",
+                "PS",
+                "Membro",
+                31,
                 Color(0xFFFBE8C2)
             ),
             MembroComunidade(
-                "Beatriz Alves", "BA", "Membro", 65,
+                "Beatriz Alves",
+                "BA",
+                "Membro",
+                65,
                 Color(0xFFD1E6EA)
             ),
             MembroComunidade(
-                "Carlos Ferreira", "CF", "Membro", 22,
+                "Carlos Ferreira",
+                "CF",
+                "Membro",
+                22,
                 Color(0xFFE5E5E5)
             )
         )
@@ -106,6 +130,7 @@ fun DetalheComunidadeScreen(
     val receitas = remember {
         listOf(
             ReceitaComunidade(
+                id = "pao-de-queijo-vegano",
                 nome = "Pão de Queijo Mineiro (Vegano)",
                 autor = "Mariana Lima",
                 iniciaisAutor = "ML",
@@ -118,6 +143,7 @@ fun DetalheComunidadeScreen(
                 imagem = R.drawable.pao_de_queijo_vegano
             ),
             ReceitaComunidade(
+                id = "risoto-cogumelos-porcini",
                 nome = "Risoto de Cogumelos Porcini",
                 autor = "Mariana Lima",
                 iniciaisAutor = "ML",
@@ -137,19 +163,23 @@ fun DetalheComunidadeScreen(
             .fillMaxSize()
             .background(FundoComunidade)
     ) {
+
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 18.dp)
         ) {
+
+            // BANNER DA COMUNIDADE
             item {
-                // BANNER DA COMUNIDADE
+
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(235.dp)
                 ) {
+
                     Image(
                         painter = painterResource(
                             R.drawable.banner_veganos_criativos
@@ -177,12 +207,8 @@ fun DetalheComunidadeScreen(
                     // BOTÃO VOLTAR
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(
-                                start = 16.dp,
-                                top = 18.dp
-                            )
-                            .size(38.dp)
+                            .padding(16.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(Color(0xFFF8F5EF))
                             .clickable { onVoltar() },
@@ -190,50 +216,11 @@ fun DetalheComunidadeScreen(
                     ) {
                         Text(
                             text = "‹",
-                            color = MarromComunidade,
-                            fontSize = 32.sp
+                            color = MarromDetalhe,
+                            fontSize = 32.sp,
+                            lineHeight = 32.sp,
+                            modifier = Modifier.offset(x = (-2).dp)
                         )
-                    }
-
-                    // MENU DE AÇÕES / DENÚNCIA
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(
-                                top = 18.dp,
-                                end = 16.dp
-                            )
-                    ) {
-                        Box {
-                            Text(
-                                text = "⋮",
-                                color = Color.White,
-                                fontSize = 28.sp,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        menuAberto = true
-                                    }
-                                    .padding(horizontal = 10.dp)
-                            )
-
-                            DropdownMenu(
-                                expanded = menuAberto,
-                                onDismissRequest = {
-                                    menuAberto = false
-                                }
-                            ) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text("Denunciar comunidade")
-                                    },
-                                    onClick = {
-                                        menuAberto = false
-                                        onDenunciar()
-                                    }
-                                )
-                            }
-                        }
                     }
 
                     // NOME E INFORMAÇÕES DA COMUNIDADE
@@ -266,8 +253,9 @@ fun DetalheComunidadeScreen(
                 }
             }
 
+            // DESCRIÇÃO E AÇÕES DA COMUNIDADE
             item {
-                // DESCRIÇÃO E AÇÕES DA COMUNIDADE
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -277,6 +265,7 @@ fun DetalheComunidadeScreen(
                             vertical = 16.dp
                         )
                 ) {
+
                     Text(
                         text = "Receitas plant-based deliciosas para mostrar que vegano não come só salada! 🌱",
                         color = TextoSecundarioComunidade,
@@ -288,10 +277,44 @@ fun DetalheComunidadeScreen(
                         modifier = Modifier.height(15.dp)
                     )
 
+                    // DENUNCIAR COMUNIDADE
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onDenunciar()
+                            }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+
+                        Text(
+                            text = "⚑",
+                            color = Color(0xFF9AA2B1),
+                            fontSize = 25.sp
+                        )
+
+                        Spacer(
+                            modifier = Modifier.width(8.dp)
+                        )
+
+                        Text(
+                            text = "Denunciar",
+                            color = Color(0xFF9AA2B1),
+                            fontSize = 14.sp
+                        )
+                    }
+
+                    Spacer(
+                        modifier = Modifier.height(15.dp)
+                    )
+
+                    // MEMBROS DA COMUNIDADE
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+
                         listOf(
                             "AC" to Color(0xFFC8E8DF),
                             "PS" to Color(0xFFFBE8C2),
@@ -335,11 +358,12 @@ fun DetalheComunidadeScreen(
                         modifier = Modifier.height(16.dp)
                     )
 
+                    // BOTÕES PARTICIPAR E COMPARTILHAR
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // BOTÃO PARTICIPAR
+
                         Button(
                             onClick = {
                                 participando = !participando
@@ -367,7 +391,6 @@ fun DetalheComunidadeScreen(
                             modifier = Modifier.width(10.dp)
                         )
 
-                        // BOTÃO COMPARTILHAR
                         OutlinedButton(
                             onClick = onCompartilhar,
                             modifier = Modifier.size(44.dp),
@@ -396,8 +419,9 @@ fun DetalheComunidadeScreen(
                 )
             }
 
+            // ABAS RECEITAS E MEMBROS
             item {
-                // ABAS RECEITAS E MEMBROS
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -408,6 +432,7 @@ fun DetalheComunidadeScreen(
                         ),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+
                     listOf("Receitas", "Membros").forEach { aba ->
 
                         val selecionada = abaSelecionada == aba
@@ -457,31 +482,41 @@ fun DetalheComunidadeScreen(
                 )
             }
 
+            // CONTEÚDO DAS ABAS
             if (abaSelecionada == "Receitas") {
 
-                items(receitas) { receita ->
-                    ReceitaComunidadeCard(receita)
-                }
+                items(
+                    items = receitas,
+                    key = { receita -> receita.id }
+                ) { receita ->
 
-                item {
-                    Text(
-                        text = "Editar comunidade",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                onEditarComunidade()
-                            }
-                            .padding(vertical = 22.dp),
-                        color = Color(0xFFFF9800),
-                        fontSize = 14.sp,
-                        textAlign = TextAlign.Center
+                    ReceitaComunidadeCard(
+                        receita = receita,
+                        salvo = receitasSalvas.contains(receita.id),
+                        onSalvar = {
+                            receitasSalvas =
+                                if (receitasSalvas.contains(receita.id)) {
+                                    receitasSalvas - receita.id
+                                } else {
+                                    receitasSalvas + receita.id
+                                }
+                        },
+                        onAbrir = {
+                            onAbrirReceita(receita.id)
+                        }
                     )
                 }
 
             } else {
 
-                items(membros) { membro ->
-                    MembroComunidadeItem(membro)
+                items(
+                    items = membros,
+                    key = { membro -> membro.nome }
+                ) { membro ->
+
+                    MembroComunidadeItem(
+                        membro = membro
+                    )
                 }
             }
         }
@@ -499,7 +534,10 @@ fun DetalheComunidadeScreen(
 
 @Composable
 private fun ReceitaComunidadeCard(
-    receita: ReceitaComunidade
+    receita: ReceitaComunidade,
+    salvo: Boolean,
+    onSalvar: () -> Unit,
+    onAbrir: () -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -516,6 +554,7 @@ private fun ReceitaComunidadeCard(
             defaultElevation = 2.dp
         )
     ) {
+
         Column {
 
             // FOTO DA RECEITA
@@ -524,12 +563,17 @@ private fun ReceitaComunidadeCard(
                     .fillMaxWidth()
                     .height(175.dp)
             ) {
+
                 Image(
                     painter = painterResource(
                         id = receita.imagem
                     ),
                     contentDescription = receita.nome,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable {
+                            onAbrir()
+                        },
                     contentScale = ContentScale.Crop
                 )
 
@@ -573,6 +617,7 @@ private fun ReceitaComunidadeCard(
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+
                     Box(
                         modifier = Modifier
                             .size(27.dp)
@@ -603,6 +648,7 @@ private fun ReceitaComunidadeCard(
             Column(
                 modifier = Modifier.padding(15.dp)
             ) {
+
                 Text(
                     text = receita.nome,
                     color = MarromComunidade,
@@ -639,6 +685,7 @@ private fun ReceitaComunidadeCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+
                     // CURTIDAS
                     Image(
                         painter = painterResource(
@@ -688,14 +735,35 @@ private fun ReceitaComunidadeCard(
                     )
 
                     // SALVAR RECEITA
-                    Image(
-                        painter = painterResource(
-                            R.drawable.icone_salvar
-                        ),
-                        contentDescription = "Salvar receita",
-                        modifier = Modifier.size(21.dp),
-                        contentScale = ContentScale.Fit
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                onSalvar()
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(
+                                R.drawable.icone_salvar
+                            ),
+                            contentDescription = if (salvo) {
+                                "Remover receita dos salvos"
+                            } else {
+                                "Salvar receita"
+                            },
+                            modifier = Modifier.size(21.dp),
+                            contentScale = ContentScale.Fit,
+                            colorFilter = if (salvo) {
+                                androidx.compose.ui.graphics.ColorFilter.tint(
+                                    VerdeComunidade
+                                )
+                            } else {
+                                null
+                            }
+                        )
+                    }
                 }
             }
         }
@@ -722,6 +790,7 @@ private fun MembroComunidadeItem(
             BordaComunidade
         )
     ) {
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -731,6 +800,7 @@ private fun MembroComunidadeItem(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
+
             Box(
                 modifier = Modifier
                     .size(40.dp)
@@ -753,6 +823,7 @@ private fun MembroComunidadeItem(
             Column(
                 modifier = Modifier.weight(1f)
             ) {
+
                 Text(
                     text = membro.nome,
                     color = MarromComunidade,
@@ -772,6 +843,7 @@ private fun MembroComunidadeItem(
             }
 
             if (membro.moderador) {
+
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)

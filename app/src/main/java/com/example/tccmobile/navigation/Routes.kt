@@ -31,12 +31,24 @@ object Routes {
     fun detalheComunidade(nomeComunidade: String) =
         "detalhe-comunidade/${android.net.Uri.encode(nomeComunidade)}"
 
+    const val DETALHE_RECEITA_COMUNIDADE =
+        "detalhe-receita-comunidade/{receitaId}"
+
+    fun detalheReceitaComunidade(receitaId: String) =
+        "detalhe-receita-comunidade/$receitaId"
+
     const val DENUNCIAR_COMUNIDADE = "denunciar-comunidade/{nomeComunidade}"
 
     fun denunciarComunidade(nomeComunidade: String) =
         "denunciar-comunidade/${android.net.Uri.encode(nomeComunidade)}"
 
     const val GELADEIRA = "geladeira"
+
+    const val DETALHE_RECEITA_GELADEIRA =
+        "detalhe-receita-geladeira/{receitaId}"
+
+    fun detalheReceitaGeladeira(receitaId: Long) =
+        "detalhe-receita-geladeira/$receitaId"
 
     const val PERFIL = "perfil"
 
