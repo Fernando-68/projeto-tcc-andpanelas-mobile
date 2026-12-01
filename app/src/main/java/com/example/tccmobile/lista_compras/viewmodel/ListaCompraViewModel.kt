@@ -15,7 +15,8 @@ data class ItemCompra(
 )
 data class ReceitaCompra(
     val id: Int,
-    val titulo: String
+    val titulo: String,
+    val foto: String? = null
 )
 
 data class ListaComprasUiState(
@@ -26,7 +27,7 @@ data class ListaComprasUiState(
         ReceitaCompra(3, "Risoto de Cogumelos")
     ),
 
-    val receitaSelecionada: Int = 0,
+    val receitaSelecionadaId: Int = 1,
 
     val filtro: String = "Todos",
 
@@ -59,9 +60,9 @@ class ListaComprasViewModel : ViewModel() {
 
     private var proximoId = 9
 
-    fun selecionarReceita(index: Int) {
+    fun selecionarReceita(idReceita: Int) {
         uiState = uiState.copy(
-            receitaSelecionada = index
+            receitaSelecionadaId = idReceita
         )
     }
 
@@ -113,6 +114,11 @@ class ListaComprasViewModel : ViewModel() {
 
         if (nome.isBlank()) return
 
+        // Verifica se existe uma receita selecionada
+        if (uiState.receitas.none {
+                it.id == uiState.receitaSelecionadaId
+            }) return
+
         val quantidade = listOf(
             uiState.quantidadeNovoItem.trim(),
             uiState.unidadeNovoItem.trim()
@@ -121,7 +127,7 @@ class ListaComprasViewModel : ViewModel() {
 
         val novoItem = ItemCompra(
             id = proximoId,
-            idReceita = uiState.receitas[uiState.receitaSelecionada].id,
+            idReceita = uiState.receitaSelecionadaId,
             nome = nome,
             quantidade = quantidade,
             categoria = "Mercearia"
@@ -139,7 +145,9 @@ class ListaComprasViewModel : ViewModel() {
 
     fun limparLista() {
         uiState = uiState.copy(
-            itens = emptyList()
+            itens = emptyList(),
+            receitas = emptyList(),
+            receitaSelecionadaId = 0
         )
     }
 }
