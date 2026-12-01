@@ -32,12 +32,16 @@ fun ListaComprasScreen(
     val state = viewModel.uiState
 
     // Receita selecionada atualmente
-    val receitaAtual = state.receitas[state.receitaSelecionada]
+    val receitaAtual = state.receitas.firstOrNull {
+        it.id == state.receitaSelecionadaId
+    }
+
 
 // Ingredientes pertencentes a essa receita
     val itensReceita = state.itens.filter {
-        it.idReceita == receitaAtual.id
+        it.idReceita == state.receitaSelecionadaId
     }
+
 
     //Calcular Ingredientes comprados (barra verde)
     val total = itensReceita.size
@@ -116,7 +120,9 @@ fun ListaComprasScreen(
                     )
                 }
 
-                BotaoCircular("⇧") {}
+                BotaoCircular(
+                    icone = R.drawable.share
+                ) {}
 
                 Spacer(modifier = Modifier.width(8.dp))
 
@@ -170,9 +176,9 @@ fun ListaComprasScreen(
 
                     ReceitaChip(
                         nome = receita.titulo,
-                        selecionado = state.receitaSelecionada == index,
+                        selecionado = state.receitaSelecionadaId == receita.id,
                         onClick = {
-                            viewModel.selecionarReceita(index)
+                            viewModel.selecionarReceita(receita.id)
                         }
                     )
                 }
