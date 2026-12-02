@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,9 +48,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.tccmobile.data.IntegracaoRepository
 import com.example.tccmobile.home.NavegacaoInferiorHome
 import com.example.tccmobile.ui.components.BarraNavegacao
 import com.example.tccmobile.ui.theme.PlayfairDisplay
+import kotlinx.coroutines.launch
 
 private val FundoDetalhe = Color(0xFFFFFCF8)
 private val MarromDetalhe = Color(0xFF38251A)
@@ -103,6 +106,11 @@ fun DetalheReceitaScreen(
     var detalhesDenuncia by remember {
         mutableStateOf("")
     }
+
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var adicionandoLista by remember { mutableStateOf(false) }
+    var mensagemLista by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -425,16 +433,26 @@ fun DetalheReceitaScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .background(VerdeDetalhe)
                             .clickable {
-                                // Adicionar todos os ingredientes à lista futuramente.
+                                if (!adicionandoLista) scope.launch {
+                                    adicionandoLista = true
+                                    mensagemLista = ""
+                                    runCatching { IntegracaoRepository.adicionarReceitaLista(context, receitaId) }
+                                        .onSuccess { mensagemLista = "Ingredientes adicionados à lista de compras." }
+                                        .onFailure { mensagemLista = it.message ?: "Não foi possível adicionar os ingredientes." }
+                                    adicionandoLista = false
+                                }
                             },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Adicionar tudo à lista de compras",
+                            text = if (adicionandoLista) "Adicionando..." else "Adicionar tudo à lista de compras",
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                    }
+                    if (mensagemLista.isNotBlank()) {
+                        Text(mensagemLista, color = if (mensagemLista.startsWith("Ingredientes adicionados")) VerdeDetalhe else Color(0xFFB3261E), fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                     }
 
                 } else {

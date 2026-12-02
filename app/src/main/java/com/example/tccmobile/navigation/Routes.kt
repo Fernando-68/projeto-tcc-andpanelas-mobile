@@ -65,6 +65,8 @@ object Routes {
 
     const val LISTA_COMPRAS = "lista-compras"
 
+    const val CRIAR_RECEITA = "criar-receita"
+
     const val CONFIRMAR_ALTERACAO = "confirmar-alteracao/{email}"
 
     const val CHEFINHO = "chefinho"

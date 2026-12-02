@@ -47,7 +47,8 @@ fun BarraNavegacao(
     onBuscarClick: () -> Unit,
     onComunidadesClick: () -> Unit,
     onGeladeiraClick: () -> Unit,
-    onChefinhoClick: () -> Unit
+    onChefinhoClick: () -> Unit,
+    onCriarReceitaClick: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -90,7 +91,7 @@ fun BarraNavegacao(
                     .offset(y = (-34).dp)
                     .size(46.dp)
                     .background(VerdeNavegacao, CircleShape)
-                    .clickable {},
+                    .clickable(onClick = onCriarReceitaClick),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
