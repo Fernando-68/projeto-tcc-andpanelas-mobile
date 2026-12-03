@@ -95,8 +95,8 @@ fun GrupoCompras(
     itens: List<ItemCompra>,
     totalCategoria: Int,
     compradosCategoria: Int,
-    onAlternar: (Int) -> Unit,
-    onRemover: (Int) -> Unit
+    onAlternar: (Long) -> Unit,
+    onRemover: (Long) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth()

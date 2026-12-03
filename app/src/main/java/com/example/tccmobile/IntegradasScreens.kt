@@ -151,7 +151,7 @@ fun HomeIntegradaScreen(
             onComunidadesClick = onAbrirComunidades,
             onGeladeiraClick = onAbrirGeladeira,
             onChefinhoClick = onAbrirChefinho,
-            onCriarReceitaClick = onCriarReceita
+            onCriarClick = onCriarReceita
         )
     }
 }
