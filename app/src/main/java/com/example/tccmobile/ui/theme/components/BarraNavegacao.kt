@@ -1,10 +1,9 @@
-package com.example.tccmobile.ui.components
+package com.example.tccmobile.ui.theme.components
 
 import android.annotation.SuppressLint
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,14 +66,13 @@ fun BarraNavegacao(
                 .fillMaxWidth()
                 .height(76.dp)
         ) {
-            val larguraItem = maxWidth / 4
+            val larguraItem = maxWidth / 5
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(76.dp)
-                    .offset(y = (0).dp)
-                    .horizontalScroll(rememberScrollState()),
+                    .offset(y = (0).dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ItemNavegacao(larguraItem, R.drawable.home, "Início", telaSelecionada == TelaNavegacao.INICIO, onInicioClick)

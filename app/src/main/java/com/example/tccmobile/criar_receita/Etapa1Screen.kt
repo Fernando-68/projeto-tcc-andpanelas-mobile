@@ -1,6 +1,7 @@
 package com.example.tccmobile.criar_receita
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -44,9 +45,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import coil3.compose.AsyncImage
 import com.example.tccmobile.data.ConteudoRepository
 import com.example.tccmobile.data.ImagemRepository
+import com.example.tccmobile.R
+import com.example.tccmobile.ui.components.BarraNavegacao
+import com.example.tccmobile.ui.components.TelaNavegacao
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -86,17 +91,27 @@ private val Required = Color(0xFFD94F3D)
 fun NovaReceitaScreen(
     onClose: () -> Unit = {},
     onNext: (DadosReceitaEtapa1) -> Unit = {},
+    dadosIniciais: DadosReceitaEtapa1? = null,
+    onAbrirInicio: () -> Unit = {},
+    onAbrirBusca: () -> Unit = {},
+    onAbrirComunidades: () -> Unit = {},
+    onAbrirGeladeira: () -> Unit = {},
+    onAbrirChefinho: () -> Unit = {},
+    onCriarReceita: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var nome by remember { mutableStateOf("") }
-    var descricao by remember { mutableStateOf("") }
-    var categoria by remember { mutableStateOf("") }
-    var dificuldade by remember { mutableStateOf("") }
-    var custo by remember { mutableStateOf("") }
-    var tempo by remember { mutableStateOf("") }
-    var porcoes by remember { mutableStateOf("") }
-    var foto by remember { mutableStateOf("") }
+    var nome by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.titulo.orEmpty()) }
+    var descricao by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.descricao.orEmpty()) }
+    var categoria by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.categoria.orEmpty()) }
+    var dificuldade by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.dificuldade.orEmpty()) }
+    var custo by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.custo.orEmpty()) }
+    var tempo by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.tempo.orEmpty()) }
+    var porcoes by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.porcoes.orEmpty()) }
+    var foto by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.foto.orEmpty()) }
+    var video by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.video.orEmpty()) }
+    var porcoesOptions by remember { mutableStateOf(emptyList<String>()) }
+    var enviandoVideo by remember { mutableStateOf(false) }
     var categorias by remember { mutableStateOf(emptyList<String>()) }
     var dificuldades by remember { mutableStateOf(emptyList<String>()) }
     var custos by remember { mutableStateOf(emptyList<String>()) }
@@ -108,9 +123,22 @@ fun NovaReceitaScreen(
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: throw IllegalStateException("Não foi possível ler a imagem.")
                 ImagemRepository().enviarFoto(bytes)
-            }.onSuccess { foto = it }
+            }.onSuccess { foto = it.take(2048) }
                 .onFailure { Toast.makeText(context, it.message ?: "Falha ao enviar a imagem.", Toast.LENGTH_LONG).show() }
             enviandoFoto = false
+        }
+    }
+
+    val seletorVideo = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            enviandoVideo = true
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Não foi possível ler o vídeo.")
+                ImagemRepository().enviarVideo(bytes)
+            }.onSuccess { video = it.take(2083) }
+                .onFailure { Toast.makeText(context, it.message ?: "Falha ao enviar o vídeo.", Toast.LENGTH_LONG).show() }
+            enviandoVideo = false
         }
     }
 
@@ -118,23 +146,37 @@ fun NovaReceitaScreen(
         runCatching { categorias = ConteudoRepository.carregarCategoriasReceita(context).map { it.nome } }
         runCatching { dificuldades = ConteudoRepository.carregarDificuldades(context).map { it.nome } }
         runCatching { custos = ConteudoRepository.carregarCustos(context).map { it.nome } }
-        categoria = categorias.firstOrNull().orEmpty()
-        dificuldade = dificuldades.firstOrNull().orEmpty()
-        custo = custos.firstOrNull().orEmpty()
+        runCatching { porcoesOptions = ConteudoRepository.carregarPorcoes(context).map { it.nome } }
+        if (categoria.isBlank()) categoria = categorias.firstOrNull().orEmpty()
+        if (dificuldade.isBlank()) dificuldade = dificuldades.firstOrNull().orEmpty()
+        if (custo.isBlank()) custo = custos.firstOrNull().orEmpty()
+        porcoes = porcoesOptions.firstOrNull { it.equals(porcoes, true) }
+            ?: porcoesOptions.firstOrNull { Regex("\\d+").find(it)?.value == Regex("\\d+").find(porcoes)?.value && Regex("\\d+").containsMatchIn(porcoes) }
+            ?: porcoesOptions.firstOrNull().orEmpty()
     }
 
     fun avancar() {
-        if (nome.isBlank() || descricao.isBlank() || categoria.isBlank() || dificuldade.isBlank() || custo.isBlank() || tempo.toIntOrNull() == null || porcoes.toIntOrNull() == null || foto.isBlank()) {
+        if (nome.isBlank() || descricao.isBlank() || categoria.isBlank() || dificuldade.isBlank() || custo.isBlank() || tempo.toIntOrNull()?.let { it in 1..720 } != true || porcoes !in porcoesOptions || foto.isBlank()) {
             Toast.makeText(context, "Preencha os campos e adicione uma foto da receita.", Toast.LENGTH_LONG).show()
             return
         }
-        onNext(DadosReceitaEtapa1(nome.trim(), descricao.trim(), categoria, dificuldade, custo, tempo, porcoes, foto))
+        onNext(DadosReceitaEtapa1(nome.trim().take(50), descricao.trim().take(200), categoria, dificuldade, custo, tempo, porcoes, foto, video))
     }
 
     Scaffold(
         containerColor = Background,
         topBar = { NovaReceitaTopBar(onClose, ::avancar) },
-        bottomBar = { BottomBar() },
+        bottomBar = {
+            BarraNavegacao(
+                telaSelecionada = null,
+                onInicioClick = onAbrirInicio,
+                onBuscarClick = onAbrirBusca,
+                onComunidadesClick = onAbrirComunidades,
+                onGeladeiraClick = onAbrirGeladeira,
+                onChefinhoClick = onAbrirChefinho,
+                onCriarClick = onCriarReceita
+            )
+        },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -162,13 +204,16 @@ fun NovaReceitaScreen(
                     modifier = Modifier.weight(1f),
                     label = when { enviandoFoto -> "Enviando imagem..."; foto.isNotBlank() -> "Foto adicionada"; else -> "Toque para adicionar foto" },
                     onClick = { seletorFoto.launch("image/*") },
-                    icon = { if (foto.isNotBlank()) AsyncImage(model = foto, contentDescription = "Foto da receita", modifier = Modifier.fillMaxSize()) },
+                    icon = {
+                        if (foto.isNotBlank()) AsyncImage(model = foto, contentDescription = "Foto da receita", modifier = Modifier.fillMaxSize())
+                        else Image(painter = painterResource(R.drawable.camera), contentDescription = "Adicionar foto", modifier = Modifier.size(28.dp))
+                    },
                 )
                 MediaPicker(
                     modifier = Modifier.weight(1f),
-                    label = "Adicionar vídeo",
-                    onClick = { /* TODO: abrir seletor de vídeo */ },
-                    icon = { /* TODO: ícone de vídeo */ },
+                    label = when { enviandoVideo -> "Enviando vídeo..."; video.isNotBlank() -> "Vídeo adicionado"; else -> "Adicionar vídeo" },
+                    onClick = { seletorVideo.launch("video/*") },
+                    icon = { Image(painter = painterResource(R.drawable.icon_video), contentDescription = "Adicionar vídeo", modifier = Modifier.size(28.dp)) },
                 )
             }
 
@@ -176,7 +221,7 @@ fun NovaReceitaScreen(
             FieldLabel("Nome da receita", required = true)
             AppTextField(
                 value = nome,
-                onValueChange = { nome = it },
+                onValueChange = { nome = it.take(50) },
                 modifier = Modifier.fillMaxWidth(),
             )
 
@@ -184,7 +229,7 @@ fun NovaReceitaScreen(
             FieldLabel("Descrição")
             AppTextField(
                 value = descricao,
-                onValueChange = { descricao = it },
+                onValueChange = { descricao = it.take(200) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(92.dp),
@@ -234,18 +279,20 @@ fun NovaReceitaScreen(
                     FieldLabel("Tempo (min)")
                     AppTextField(
                         value = tempo,
-                        onValueChange = { tempo = it.filter(Char::isDigit) },
+                        onValueChange = { valor ->
+                            val novoTempo = valor.filter(Char::isDigit).take(3)
+                            if (novoTempo.isBlank() || novoTempo.toIntOrNull()?.let { it in 1..720 } == true) tempo = novoTempo
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         keyboardType = KeyboardType.Number,
                     )
                 }
                 Column(Modifier.weight(1f)) {
                     FieldLabel("Porções")
-                    AppTextField(
+                    DropdownField(
                         value = porcoes,
-                        onValueChange = { porcoes = it.filter(Char::isDigit) },
-                        modifier = Modifier.fillMaxWidth(),
-                        keyboardType = KeyboardType.Number,
+                        options = porcoesOptions,
+                        onSelected = { porcoes = it },
                     )
                 }
             }
@@ -448,61 +495,6 @@ private fun DropdownField(
                 )
             }
         }
-    }
-}
-
-// ---------- Bottom bar ----------
-@Composable
-private fun BottomBar() {
-    Box(Modifier.fillMaxWidth()) {
-        Surface(color = Background, modifier = Modifier.fillMaxWidth()) {
-            Column {
-                HorizontalDivider(color = BorderLight)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BottomItem(Modifier.weight(1f), "Início") { /* TODO: ícone home */ }
-                    BottomItem(Modifier.weight(1f), "Buscar") { /* TODO: ícone busca */ }
-                    Spacer(Modifier.weight(0.8f)) // espaço do botão central
-                    BottomItem(Modifier.weight(1.2f), "Comunidades") { /* TODO: ícone comunidades */ }
-                    BottomItem(Modifier.weight(1f), "Geladeira") { /* TODO: ícone geladeira */ }
-                }
-            }
-        }
-        FloatingActionButton(
-            onClick = { /* TODO: nova receita */ },
-            shape = CircleShape,
-            containerColor = Green,
-            contentColor = Color.White,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-26).dp)
-                .size(64.dp),
-        ) {
-            Box(Modifier.size(30.dp)) {
-                // TODO: ícone de "+"
-            }
-        }
-    }
-}
-
-@Composable
-private fun BottomItem(
-    modifier: Modifier,
-    label: String,
-    icon: @Composable () -> Unit,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(28.dp)) { icon() }
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = Hint, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 

@@ -50,7 +50,9 @@ fun ReceitaCard(
     autorFoto: String,
     autorId: Long = 0L,
     onClick: (Long) -> Unit,
-    onAutorClick: () -> Unit = {}
+    onAutorClick: () -> Unit = {},
+    salvo: Boolean = false,
+    onSalvar: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -129,6 +131,24 @@ fun ReceitaCard(
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .clickable { onSalvar() },
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.icone_salvar),
+                    contentDescription = if (salvo) "Remover dos salvos" else "Salvar receita",
+                    modifier = Modifier.size(20.dp),
+                    colorFilter = if (salvo) androidx.compose.ui.graphics.ColorFilter.tint(VerdeCard) else null
                 )
             }
         }

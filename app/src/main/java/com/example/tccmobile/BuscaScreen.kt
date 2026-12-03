@@ -45,12 +45,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import com.example.tccmobile.home.NavegacaoInferiorHome
 import com.example.tccmobile.ui.components.BarraNavegacao
 import com.example.tccmobile.ui.components.TelaNavegacao
 import com.example.tccmobile.data.ConteudoRepository
+import com.example.tccmobile.ui.components.ReceitaCard
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import org.json.JSONArray
+import org.json.JSONObject
+import android.widget.Toast
 
 private val FundoBusca = Color(0xFFFFFCF8)
 private val MarromBusca = Color(0xFF38251A)
@@ -108,42 +112,72 @@ fun BuscaScreen(
     val scope = rememberCoroutineScope()
     var pessoas by remember { mutableStateOf(emptyList<PessoaBusca>()) }
     var receitas by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
+    var categoriasReceita by remember { mutableStateOf(emptyList<ConteudoRepository.Catalogo>()) }
+    var categoriaReceitaSelecionada by remember { mutableStateOf<ConteudoRepository.Catalogo?>(null) }
     var comunidades by remember { mutableStateOf(emptyList<ComunidadeBusca>()) }
     var receitasIngredientes by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
     var quantidadeIngrediente by remember { mutableStateOf("1") }
     var meusIngredientes by remember { mutableStateOf(emptyList<IngredienteBuscaSelecionado>()) }
     var mostrarSugestoesIngredientes by remember { mutableStateOf(false) }
+    var sugestaoChefinho by remember { mutableStateOf<JSONObject?>(null) }
+    var carregandoSugestaoChefinho by remember { mutableStateOf(false) }
 
-    LaunchedEffect(categoriaSelecionada, textoPesquisa) {
-        runCatching {
-            when (categoriaSelecionada) {
-                "Pessoas" -> {
-                    pessoas = ConteudoRepository.buscarUsuarios(context, textoPesquisa).map { usuario ->
-                        PessoaBusca(
-                            id = usuario.id,
-                            nome = usuario.nome,
-                            usuario = usuario.username,
-                            foto = usuario.foto,
-                            iniciais = usuario.nome.split(" ").filter(String::isNotBlank).take(2).joinToString("") { it.first().uppercase() }.ifBlank { "U" },
-                            cor = Color(0xFF82CDBB),
-                            seguindo = usuario.segue
-                        )
-                    }
+    LaunchedEffect(Unit) {
+        runCatching { categoriasReceita = ConteudoRepository.carregarCategoriasReceita(context) }
+    }
+
+    LaunchedEffect(categoriaSelecionada, textoPesquisa, categoriaReceitaSelecionada?.id) {
+        delay(350)
+        when (categoriaSelecionada) {
+            "Pessoas" -> runCatching {
+                pessoas = ConteudoRepository.buscarUsuarios(context, textoPesquisa).map { usuario ->
+                    PessoaBusca(
+                        id = usuario.id,
+                        nome = usuario.nome,
+                        usuario = usuario.username,
+                        foto = usuario.foto,
+                        iniciais = usuario.nome.split(" ").filter(String::isNotBlank).take(2).joinToString("") { it.first().uppercase() }.ifBlank { "U" },
+                        cor = Color(0xFF82CDBB),
+                        seguindo = usuario.segue
+                    )
                 }
-                "Receitas" -> receitas = if (textoPesquisa.isBlank()) ConteudoRepository.listarReceitas(context) else ConteudoRepository.buscarReceitas(context, textoPesquisa)
-                "Comunidades" -> {
-                    comunidades = ConteudoRepository.listarComunidades(context).map { comunidade ->
-                        ComunidadeBusca(
-                            id = comunidade.id,
-                            nome = comunidade.nome,
-                            descricao = comunidade.descricao,
-                            membros = comunidade.membros.toString(),
-                            foto = comunidade.foto,
-                            cor = Color(0xFFE2EEE7),
-                            categoria = comunidade.categoria,
-                            participando = comunidade.participando
-                        )
+            }
+            "Receitas" -> {
+                sugestaoChefinho = null
+                if (categoriaReceitaSelecionada != null) {
+                    receitas = runCatching { ConteudoRepository.buscarReceitasPorCategoria(context, categoriaReceitaSelecionada!!.id) }.getOrDefault(emptyList())
+                } else if (textoPesquisa.isNotBlank()) {
+                    val encontradas = runCatching { ConteudoRepository.buscarReceitas(context, textoPesquisa.take(50)) }.getOrDefault(emptyList())
+                    receitas = encontradas
+                    val encontradosDb = JSONArray()
+                    encontradas.take(50).forEach { receita ->
+                        val numeros = Regex("\\d+").find(receita.porcoes)?.value?.toIntOrNull() ?: 1
+                        val tempo = Regex("(\\d+)\\s*(?:h|hora|horas)", RegexOption.IGNORE_CASE).find(receita.tempo)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                        val minutos = Regex("(\\d+)\\s*(?:m|min|minuto|minutos)", RegexOption.IGNORE_CASE).find(receita.tempo)?.groupValues?.get(1)?.toIntOrNull()
+                            ?: receita.tempo.filter(Char::isDigit).toIntOrNull() ?: 30
+                        val totalMinutos = (tempo * 60 + minutos).coerceIn(0, 59999)
+                        encontradosDb.put(JSONObject()
+                            .put("titulo", receita.titulo)
+                            .put("descricao", receita.descricao)
+                            .put("foto", receita.foto)
+                            .put("video", receita.video)
+                            .put("tempo", "%02d:%02d:00".format(totalMinutos / 60, totalMinutos % 60))
+                            .put("custo", receita.custo)
+                            .put("dificuldade", receita.dificuldade)
+                            .put("porcao", numeros))
                     }
+                    carregandoSugestaoChefinho = true
+                    try {
+                        val resposta = ConteudoRepository.sugerirReceitaChefinho(context, textoPesquisa, encontradosDb)
+                        sugestaoChefinho = if (resposta.optBoolean("possui_sugestao")) resposta.optJSONObject("receita") else null
+                    } catch (_: Exception) {
+                        sugestaoChefinho = null
+                    } finally {
+                        carregandoSugestaoChefinho = false
+                    }
+                } else {
+                    receitas = emptyList()
+                    carregandoSugestaoChefinho = false
                 }
             }
         }
@@ -230,7 +264,7 @@ fun BuscaScreen(
                 BasicTextField(
                     value = textoPesquisa,
                     onValueChange = {
-                        textoPesquisa = it
+                        textoPesquisa = it.take(80)
                     },
                     modifier = Modifier.weight(1f),
                     singleLine = true
@@ -262,12 +296,7 @@ fun BuscaScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
 
-                listOf(
-                    "Pessoas",
-                    "Receitas",
-                    "Ingredientes",
-                    "Comunidades"
-                ).forEach { categoria ->
+                listOf("Pessoas", "Receitas", "Ingredientes").forEach { categoria ->
 
                     val selecionada =
                         categoriaSelecionada == categoria
@@ -283,6 +312,7 @@ fun BuscaScreen(
                             )
                             .clickable {
                                 categoriaSelecionada = categoria
+                                categoriaReceitaSelecionada = null
                                 textoPesquisa = ""
                             }
                             .padding(
@@ -334,9 +364,23 @@ fun BuscaScreen(
                     ReceitasBusca(
                         textoPesquisa = textoPesquisa,
                         receitas = receitas,
-                        onPesquisaChange = { textoPesquisa = it },
+                        categorias = categoriasReceita,
+                        categoriaSelecionada = categoriaReceitaSelecionada,
+                        onSelecionarCategoria = { categoriaReceitaSelecionada = it },
+                        onVoltarCategorias = { categoriaReceitaSelecionada = null },
+                        onPesquisaChange = { categoriaReceitaSelecionada = null; textoPesquisa = it },
                         onAbrirDetalheReceita = onAbrirDetalheReceita,
-                        onAbrirPerfil = onAbrirPerfil
+                        onAbrirPerfil = onAbrirPerfil,
+                        sugestaoChefinho = sugestaoChefinho,
+                        carregandoSugestao = carregandoSugestaoChefinho,
+                        onGosteiSugestao = { sugestao ->
+                            scope.launch {
+                                runCatching { ConteudoRepository.salvarSugestaoChefinho(context, sugestao) }
+                                    .onSuccess { onAbrirDetalheReceita(it) }
+                                    .onFailure { Toast.makeText(context, it.message ?: "Não foi possível salvar a sugestão.", Toast.LENGTH_LONG).show() }
+                            }
+                        },
+                        onRecusarSugestao = { sugestaoChefinho = null }
                     )
                 }
 
@@ -345,7 +389,7 @@ fun BuscaScreen(
                     IngredientesBusca(
                         nomeIngrediente = textoPesquisa,
                         onNomeIngredienteChange = {
-                            textoPesquisa = it
+                            textoPesquisa = it.take(35)
                         },
                         quantidade = quantidadeIngrediente,
                         onQuantidadeChange = {
@@ -390,7 +434,9 @@ fun BuscaScreen(
                                 }
                             }
                         },
-                        mostrarSugestoes = mostrarSugestoesIngredientes
+                        mostrarSugestoes = mostrarSugestoesIngredientes,
+                        onAbrirGeladeira = onAbrirGeladeira,
+                        onAbrirChefinho = onAbrirChefinho
                     )
                     if (mostrarSugestoesIngredientes) {
                         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
@@ -402,22 +448,7 @@ fun BuscaScreen(
                     }
                 }
 
-                "Comunidades" -> {
 
-                    ComunidadesBusca(
-                        textoPesquisa = textoPesquisa,
-                        comunidades = comunidades,
-                        onAbrirComunidade = onAbrirComunidade,
-                        onAlternarParticipacao = { comunidade ->
-                            scope.launch {
-                                runCatching { ConteudoRepository.alternarParticipacaoComunidade(context, comunidade.id, comunidade.participando) }
-                                    .onSuccess {
-                                        comunidades = comunidades.map { if (it.id == comunidade.id) it.copy(participando = !it.participando) else it }
-                                    }
-                            }
-                        }
-                    )
-                }
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -442,391 +473,190 @@ fun BuscaScreen(
 private fun ReceitasBusca(
     textoPesquisa: String,
     receitas: List<ConteudoRepository.Receita>,
+    categorias: List<ConteudoRepository.Catalogo>,
+    categoriaSelecionada: ConteudoRepository.Catalogo?,
+    onSelecionarCategoria: (ConteudoRepository.Catalogo) -> Unit,
+    onVoltarCategorias: () -> Unit,
     onPesquisaChange: (String) -> Unit,
     onAbrirDetalheReceita: (Long) -> Unit,
-    onAbrirPerfil: (Long) -> Unit
+    onAbrirPerfil: (Long) -> Unit,
+    sugestaoChefinho: JSONObject?,
+    carregandoSugestao: Boolean,
+    onGosteiSugestao: (JSONObject) -> Unit,
+    onRecusarSugestao: () -> Unit
 ) {
-    if (textoPesquisa.isBlank()) {
-        ConteudoExplorarReceitasBusca(textoPesquisa = textoPesquisa, onPesquisaChange = onPesquisaChange)
-    }
-
-    val encontrouReceita = receitas.isNotEmpty()
-
-    var ordenarPor by remember {
-        mutableStateOf("Tempo")
-    }
-
-    var mostrarOrdenacao by remember {
-        mutableStateOf(false)
-    }
-
-    var avaliacaoChefinho by remember {
-        mutableStateOf<String?>(null)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp)
-    ) {
-
-        if (textoPesquisa.isBlank()) {
-            Spacer(modifier = Modifier.height(12.dp))
-            receitas.forEach { receita ->
-                CartaoResultadoReceitaBusca(receita = receita, onClick = { onAbrirDetalheReceita(receita.id) }, onAbrirPerfil = onAbrirPerfil)
-                Spacer(modifier = Modifier.height(12.dp))
+    var ordenarPor by remember { mutableStateOf("Relevância") }
+    var mostrarOrdenacao by remember { mutableStateOf(false) }
+    var mostrarDetalheSugestao by remember { mutableStateOf(false) }
+    val receitasOrdenadas = remember(receitas, ordenarPor) {
+        fun String.removeAccents(): String = java.text.Normalizer.normalize(this, java.text.Normalizer.Form.NFD)
+            .replace("\\p{Mn}+".toRegex(), "")
+        fun minutos(valor: String): Int {
+            val texto = valor.trim().lowercase()
+            val formato = Regex("^(\\d{1,3}):(\\d{2})").find(texto)
+            if (formato != null) return formato.groupValues[1].toInt() * 60 + formato.groupValues[2].toInt()
+            val numeros = Regex("\\d+").findAll(texto).map { it.value.toInt() }.toList()
+            return when {
+                texto.contains("h") && numeros.size > 1 -> numeros[0] * 60 + numeros[1]
+                texto.contains("h") && numeros.isNotEmpty() -> numeros[0] * 60
+                numeros.isNotEmpty() -> numeros[0]
+                else -> Int.MAX_VALUE
             }
-        } else if (encontrouReceita) {
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                Text(
-                    text = "${receitas.size} ${if (receitas.size == 1) "resultado encontrado" else "resultados encontrados"}",
-                    color = CinzaBusca,
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable {
-                        mostrarOrdenacao = true
-                    }
-                ) {
-                    Text(
-                        text = "Ordenar por: ",
-                        color = CinzaBusca,
-                        fontSize = 12.sp
-                    )
-
-                    Text(
-                        text = ordenarPor,
-                        color = Color(0xFF16A65A),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            CartaoDicaChefinhoBusca(
-                avaliacao = avaliacaoChefinho,
-                onAvaliar = {
-                    avaliacaoChefinho = it
-                }
-            )
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            receitas.forEach { receita ->
-                CartaoResultadoReceitaBusca(
-                    receita = receita,
-                    onClick = { onAbrirDetalheReceita(receita.id) },
-                    onAbrirPerfil = onAbrirPerfil
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-
-        } else if (textoPesquisa.isNotBlank()) {
-            CartaoNenhumResultadoBusca(onVoltar = { onPesquisaChange("") })
-            Spacer(modifier = Modifier.height(14.dp))
-            DicaChefinhoCompactaBusca()
         }
+        when (ordenarPor) {
+            "Tempo" -> receitas.sortedBy { minutos(it.tempo) }
+            "Custo" -> receitas.sortedBy { when (it.custo.lowercase().removeAccents()) { "economico", "baixo" -> 1; "moderado", "medio", "media" -> 2; "alto" -> 3; else -> 4 } }
+            "Dificuldade" -> receitas.sortedBy { when (it.dificuldade.lowercase().removeAccents()) { "facil" -> 1; "media", "medio" -> 2; "dificil" -> 3; else -> 4 } }
+            "De A - Z" -> receitas.sortedBy { it.titulo.lowercase() }
+            "Nº de Porções Crescente" -> receitas.sortedBy { it.porcoes.filter(Char::isDigit).toIntOrNull() ?: Int.MAX_VALUE }
+            "Nº de Porções Decrescente" -> receitas.sortedByDescending { it.porcoes.filter(Char::isDigit).toIntOrNull() ?: 0 }
+            else -> receitas
+        }
+    }
 
-        Spacer(modifier = Modifier.height(18.dp))
-
-        CartaoGeladeiraBusca()
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+        if (textoPesquisa.isBlank() && categoriaSelecionada == null) {
+            Text("Categorias", color = MarromBusca, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            categorias.chunked(2).forEach { grupo ->
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    grupo.forEach { categoria ->
+                        CategoriaReceitaBusca("🍽️", categoria.nome, Color(0xFFFFECD5), Modifier.weight(1f)) {
+                            onSelecionarCategoria(categoria)
+                        }
+                    }
+                    if (grupo.size == 1) Spacer(Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        } else {
+            if (categoriaSelecionada != null) {
+                Text("‹ Todas as categorias", color = VerdeBusca, modifier = Modifier.clickable(onClick = onVoltarCategorias).padding(horizontal = 16.dp, vertical = 12.dp))
+                Text(categoriaSelecionada.nome, color = MarromBusca, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
+            } else if (receitas.isNotEmpty()) {
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${receitas.size} resultados encontrados", color = CinzaBusca, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Text("Ordenar: $ordenarPor", color = VerdeBusca, fontSize = 12.sp, modifier = Modifier.clickable { mostrarOrdenacao = true })
+                }
+            }
+            if (carregandoSugestao) {
+                Text("O Chefinho está pensando em uma sugestão...", color = CinzaBusca, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            sugestaoChefinho?.let { sugestao ->
+                Text("Sugestão do Chefinho", color = MarromBusca, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                ReceitaCard(
+                    receitaId = 0L,
+                    imagem = R.drawable.frango_ao_limao_siciliano,
+                    imagemUrl = sugestao.optString("foto"),
+                    titulo = sugestao.optString("titulo", "Receita sugerida"),
+                    categoria = sugestao.optString("categoria", "Sugestão"),
+                    tempo = sugestao.optString("tempo", "Não informado"),
+                    dificuldade = sugestao.optString("dificuldade", "Não informada"),
+                    autorNome = "Chefinho",
+                    autorFoto = "",
+                    autorId = 1L,
+                    onClick = { mostrarDetalheSugestao = true },
+                    onAutorClick = {},
+                    salvo = false,
+                    onSalvar = { mostrarDetalheSugestao = true }
+                )
+                Text("Gostou desta sugestão?", color = MarromBusca, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(VerdeBusca).clickable { mostrarDetalheSugestao = true }, contentAlignment = Alignment.Center) {
+                        Text("Gostei", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                    Box(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF4EEE6)).clickable(onClick = onRecusarSugestao), contentAlignment = Alignment.Center) {
+                        Text("Não gostei", color = MarromBusca, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+            if (receitasOrdenadas.isEmpty()) {
+                Text("Nenhuma receita encontrada.", color = CinzaBusca, modifier = Modifier.padding(20.dp))
+            } else {
+                receitasOrdenadas.forEach { receita ->
+                    CartaoResultadoReceitaBusca(receita, { onAbrirDetalheReceita(receita.id) }, onAbrirPerfil)
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+        }
     }
 
     if (mostrarOrdenacao) {
-        Dialog(
-            onDismissRequest = {
-                mostrarOrdenacao = false
-            }
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = Color.White,
-                shadowElevation = 12.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
-                ) {
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Ordenar por",
-                            color = MarromBusca,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f)
-                        )
-
-                        Text(
-                            text = "Fechar",
-                            color = CinzaBusca,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable {
-                                mostrarOrdenacao = false
-                            }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(BordaBusca)
-                    )
-
-                    val opcoesOrdenacao = listOf(
-                        "Relevância",
-                        "Tempo",
-                        "Custo",
-                        "Dificuldade",
-                        "De A - Z",
-                        "Nº de Porções Crescente",
-                        "Nº de Porções Decrescente"
-                    )
-
-                    opcoesOrdenacao.forEach { opcao ->
-
-                        Text(
-                            text = opcao,
-                            color = if (ordenarPor == opcao)
-                                Color(0xFF16A65A)
-                            else
-                                MarromBusca,
-                            fontSize = 14.sp,
-                            fontWeight = if (ordenarPor == opcao)
-                                FontWeight.SemiBold
-                            else
-                                FontWeight.Normal,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    ordenarPor = opcao
-                                    mostrarOrdenacao = false
-                                }
-                                .padding(vertical = 12.dp)
-                        )
+        Dialog(onDismissRequest = { mostrarOrdenacao = false }) {
+            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = Color.White) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Ordenar por", color = MarromBusca, fontWeight = FontWeight.Bold)
+                    listOf("Relevância", "Tempo", "Custo", "Dificuldade", "De A - Z", "Nº de Porções Crescente", "Nº de Porções Decrescente").forEach { opcao ->
+                        Text(opcao, color = if (ordenarPor == opcao) VerdeBusca else MarromBusca, modifier = Modifier.fillMaxWidth().clickable { ordenarPor = opcao; mostrarOrdenacao = false }.padding(vertical = 12.dp))
                     }
                 }
             }
         }
     }
-}
 
-
-@Composable
-private fun ConteudoExplorarReceitasBusca(
-    textoPesquisa: String,
-    onPesquisaChange: (String) -> Unit
-) {
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-    ) {
-
-        // EM ALTA AGORA
-
-        Text(
-            text = "Em alta agora 🔥",
-            color = MarromBusca,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ChipReceitaBusca("frango") {
-                onPesquisaChange("frango")
-            }
-
-            ChipReceitaBusca("bolo") {
-                onPesquisaChange("bolo")
-            }
-
-            ChipReceitaBusca("vegano") {
-                onPesquisaChange("vegano")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            ChipReceitaBusca("rápido") {
-                onPesquisaChange("rápido")
-            }
-
-            ChipReceitaBusca("massa") {
-                onPesquisaChange("massa")
-            }
-
-            ChipReceitaBusca("sopa") {
-                onPesquisaChange("sopa")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // EXPLORAR POR CATEGORIA
-
-        Text(
-            text = "Explorar por categoria",
-            color = MarromBusca,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-
-            CategoriaReceitaBusca(
-                emoji = "☕",
-                nome = "Café da manhã",
-                cor = Color(0xFFFFECD5),
-                modifier = Modifier.weight(1f)
-            ) {
-                onPesquisaChange("Café da manhã")
-            }
-
-            CategoriaReceitaBusca(
-                emoji = "🍲",
-                nome = "Almoço",
-                cor = Color(0xFFE0F2EC),
-                modifier = Modifier.weight(1f)
-            ) {
-                onPesquisaChange("Almoço")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-
-            CategoriaReceitaBusca(
-                emoji = "🌙",
-                nome = "Jantar",
-                cor = Color(0xFFECE4E1),
-                modifier = Modifier.weight(1f)
-            ) {
-                onPesquisaChange("Jantar")
-            }
-
-            CategoriaReceitaBusca(
-                emoji = "🍰",
-                nome = "Sobremesa",
-                cor = Color(0xFFFFDF8C),
-                modifier = Modifier.weight(1f)
-            ) {
-                onPesquisaChange("Sobremesa")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-
-            CategoriaReceitaBusca(
-                emoji = "🌱",
-                nome = "Vegano",
-                cor = Color(0xFFE2EEE7),
-                modifier = Modifier.weight(1f)
-            ) {
-                onPesquisaChange("Vegano")
-            }
-
-            CategoriaReceitaBusca(
-                emoji = "⚡",
-                nome = "Rápido",
-                cor = Color(0xFFFFE0E2),
-                modifier = Modifier.weight(1f)
-            ) {
-                onPesquisaChange("Rápido")
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // BUSCAR PELA GELADEIRA
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFFE0F3EF))
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(Color(0xFF3985F5)),
-                contentAlignment = Alignment.Center
-            ) {
-                Image(
-                    painter = painterResource(R.drawable.box),
-                    contentDescription = "Ícone da geladeira",
-                    modifier = Modifier
-                        .size(25.dp),
-                    contentScale = ContentScale.Fit
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = "Buscar pela Geladeira",
-                    color = Color(0xFF14665D),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(modifier = Modifier.height(3.dp))
-
-                Text(
-                    text = "Diga tudo que tem em casa e sugerimos receitas.",
-                    color = Color(0xFF679B91),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp
-                )
+    if (mostrarDetalheSugestao && sugestaoChefinho != null) {
+        val sugestao = sugestaoChefinho
+        Dialog(onDismissRequest = { mostrarDetalheSugestao = false }) {
+            Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White) {
+                Column(modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState()).padding(20.dp)) {
+                    AsyncImage(
+                        model = sugestao?.optString("foto"),
+                        contentDescription = sugestao?.optString("titulo"),
+                        modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(14.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text("Receita sugerida pelo Chefinho", color = VerdeBusca, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(sugestao?.optString("titulo").orEmpty(), color = MarromBusca, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(sugestao?.optString("descricao").orEmpty(), color = CinzaBusca, fontSize = 13.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        listOf(sugestao?.optString("tempo").orEmpty(), sugestao?.optString("dificuldade").orEmpty(), sugestao?.optString("custo").orEmpty(), sugestao?.optString("porcao").orEmpty()).filter(String::isNotBlank).joinToString(" • "),
+                        color = CinzaBusca,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Text("Ingredientes", color = MarromBusca, fontWeight = FontWeight.Bold)
+                    val ingredientes = sugestao?.optJSONArray("ingredientes") ?: JSONArray()
+                    for (i in 0 until ingredientes.length()) {
+                        val item = ingredientes.optJSONObject(i) ?: continue
+                        val nome = item.optString("nome", item.optString("nome_ingrediente"))
+                        val quantidade = item.optString("quantidade")
+                        val unidadeValor = item.opt("unidade_medida") ?: item.opt("unidade")
+                        val unidade = when (unidadeValor) {
+                            is JSONObject -> unidadeValor.optString("unidade", unidadeValor.optString("nome"))
+                            null, JSONObject.NULL -> ""
+                            else -> unidadeValor.toString()
+                        }
+                        Text("• ${listOf(quantidade, unidade, nome).filter(String::isNotBlank).joinToString(" ")}", color = MarromBusca, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Modo de preparo", color = MarromBusca, fontWeight = FontWeight.Bold)
+                    val etapas = sugestao?.optJSONArray("modo_preparo") ?: JSONArray()
+                    for (i in 0 until etapas.length()) {
+                        val item = etapas.opt(i)
+                        val texto = if (item is JSONObject) item.optString("metodo_preparo", item.optString("descricao")) else item.toString()
+                        if (texto.isNotBlank()) Text("${i + 1}. $texto", color = MarromBusca, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
+                    }
+                    val tags = sugestao?.optJSONArray("tags") ?: sugestao?.optJSONArray("tag") ?: JSONArray()
+                    if (tags.length() > 0) {
+                        Spacer(Modifier.height(12.dp))
+                        Text((0 until tags.length()).joinToString("  ") { indice ->
+                            val tag = tags.opt(indice)
+                            val nome = if (tag is JSONObject) tag.optString("nome_tag", tag.optString("nome")) else tag.toString()
+                            if (nome.startsWith("#")) nome else "#$nome"
+                        }, color = VerdeBusca, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(18.dp))
+                    Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(11.dp)).background(VerdeBusca).clickable {
+                        mostrarDetalheSugestao = false
+                        sugestao?.let(onGosteiSugestao)
+                    }, contentAlignment = Alignment.Center) {
+                        Text("Gostei", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                    Text("Fechar", color = CinzaBusca, modifier = Modifier.align(Alignment.CenterHorizontally).clickable { mostrarDetalheSugestao = false }.padding(12.dp))
+                }
             }
         }
     }
@@ -1007,7 +837,9 @@ private fun IngredientesBusca(
     onRemoverIngrediente: (String) -> Unit,
     onLimparTudo: () -> Unit,
     onBuscarReceitas: () -> Unit,
-    mostrarSugestoes: Boolean
+    mostrarSugestoes: Boolean,
+    onAbrirGeladeira: () -> Unit,
+    onAbrirChefinho: () -> Unit
 ) {
 
     val ingredientesRapidos = listOf(
@@ -1064,11 +896,8 @@ private fun IngredientesBusca(
                 BasicTextField(
                     value = quantidade,
                     onValueChange = {
-                        onQuantidadeChange(
-                            it.filter { caractere ->
-                                caractere.isDigit()
-                            }.take(3)
-                        )
+                        val valor = it.filter(Char::isDigit).take(4)
+                        if (valor.isBlank() || valor.toIntOrNull()?.let { numero -> numero in 1..1000 } == true) onQuantidadeChange(valor)
                     },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -1260,7 +1089,7 @@ private fun IngredientesBusca(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Suas sugestões de receitas aparecerão aqui quando conectarmos o catálogo de receitas.",
+                text = "Receitas encontradas com os ingredientes selecionados.",
                 color = CinzaBusca,
                 fontSize = 12.sp,
                 lineHeight = 18.sp
@@ -1276,6 +1105,7 @@ private fun IngredientesBusca(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(0xFFE0F3EF))
+                .clickable(onClick = onAbrirGeladeira)
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1318,6 +1148,25 @@ private fun IngredientesBusca(
                     fontSize = 12.sp,
                     lineHeight = 17.sp
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFFFAEBCB))
+                .clickable(onClick = onAbrirChefinho)
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Image(painter = painterResource(R.drawable.chefinho), contentDescription = "Chefinho", modifier = Modifier.size(42.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text("Precisa de uma ideia? Converse com o Chefinho", color = Color(0xFF63442F), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Peça ajuda para encontrar uma receita.", color = Color(0xFF94745C), fontSize = 11.sp)
             }
         }
     }
@@ -1392,9 +1241,6 @@ private fun ChipMeuIngredienteBusca(
                 Color(0xFFB8E2D5),
                 CircleShape
             )
-            .clickable {
-                onRemover()
-            }
             .padding(
                 horizontal = 12.dp,
                 vertical = 7.dp
@@ -1415,10 +1261,11 @@ private fun ChipMeuIngredienteBusca(
         Spacer(modifier = Modifier.width(7.dp))
 
         Text(
-            text = "⊗",
+            text = "×",
             color = Color(0xFF559C86),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.clickable(onClick = onRemover).padding(horizontal = 3.dp)
         )
     }
 }
@@ -1611,143 +1458,31 @@ private fun CartaoResultadoReceitaBusca(
     onClick: () -> Unit,
     onAbrirPerfil: (Long) -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 0.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(Color.White)
-            .border(
-                1.dp,
-                BordaBusca,
-                RoundedCornerShape(15.dp)
-            )
-            .clickable {
-                onClick()
-            }
-    ) {
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(150.dp)
-        ) {
-
-            if (receita.foto.isNotBlank()) {
-                AsyncImage(model = receita.foto, contentDescription = receita.titulo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                Image(painter = painterResource(R.drawable.frango_ao_limao_siciliano), contentDescription = receita.titulo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(10.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF72C5A8))
-                    .padding(
-                        horizontal = 10.dp,
-                        vertical = 5.dp
-                    )
-            ) {
-                Text(
-                    text = if (receita.compatibilidade > 0) "${receita.compatibilidade}% compatível" else receita.categoria,
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(10.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF72C5A8))
-                    .padding(
-                        horizontal = 10.dp,
-                        vertical = 5.dp
-                    )
-            ) {
-                Text(
-                    text = receita.dificuldade,
-                    color = Color.White,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(10.dp)
-                    .clickable { if (receita.usuarioId > 0L) onAbrirPerfil(receita.usuarioId) },
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(23.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF69432D))
-                        .border(
-                            1.dp,
-                            Color.White,
-                            CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (receita.usuarioFoto.isNotBlank()) {
-                        AsyncImage(model = receita.usuarioFoto, contentDescription = receita.usuarioNome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    } else {
-                        Text(receita.usuarioNome.split(" ").filter(String::isNotBlank).take(2).joinToString("") { it.first().uppercase() }, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Text(
-                    text = receita.usuarioNome,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium
-                )
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var salvo by remember(receita.id) { mutableStateOf(receita.salvou) }
+    ReceitaCard(
+        receitaId = receita.id,
+        imagem = R.drawable.frango_ao_limao_siciliano,
+        imagemUrl = receita.foto,
+        titulo = receita.titulo,
+        categoria = if (receita.compatibilidade > 0) "${receita.compatibilidade}% COMPATÍVEL" else receita.categoria.uppercase(),
+        tempo = receita.tempo,
+        dificuldade = receita.dificuldade,
+        autorNome = receita.usuarioNome,
+        autorFoto = receita.usuarioFoto,
+        autorId = receita.usuarioId,
+        onClick = { onClick() },
+        onAutorClick = { if (receita.usuarioId > 0L && receita.usuarioId != 1L) onAbrirPerfil(receita.usuarioId) },
+        salvo = salvo,
+        onSalvar = {
+            scope.launch {
+                runCatching { ConteudoRepository.alternarSalvo(context, receita.id, salvo) }
+                    .onSuccess { salvo = !salvo }
             }
         }
-
-        Column(
-            modifier = Modifier.padding(11.dp)
-        ) {
-
-            Text(
-                text = receita.titulo,
-                color = MarromBusca,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(5.dp))
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text(
-                    text = "◷ ${receita.tempo}",
-                    color = CinzaBusca,
-                    fontSize = 11.sp
-                )
-
-                Text(
-                    text = "♧ ${receita.porcoes}",
-                    color = CinzaBusca,
-                    fontSize = 11.sp
-                )
-            }
-        }
-    }
+    )
 }
-
 
 @Composable
 private fun CartaoNenhumResultadoBusca(

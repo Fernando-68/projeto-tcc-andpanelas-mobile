@@ -35,7 +35,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.tccmobile.home.NavegacaoInferiorHome
+import com.example.tccmobile.ui.components.BarraNavegacao
+import com.example.tccmobile.ui.components.TelaNavegacao
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
@@ -58,7 +59,9 @@ fun ComunidadesScreen(
     onAbrirBusca: () -> Unit,
     onAbrirGeladeira: () -> Unit,
     onCriarComunidade: () -> Unit = {},
-    onAbrirComunidade: (Long) -> Unit = {}
+    onAbrirComunidade: (Long) -> Unit = {},
+    onAbrirChefinho: () -> Unit = {},
+    onCriarReceita: () -> Unit = {}
 ) {
     var textoPesquisa by remember { mutableStateOf("") }
     val context = LocalContext.current
@@ -144,7 +147,7 @@ fun ComunidadesScreen(
 
                 BasicTextField(
                     value = textoPesquisa,
-                    onValueChange = { textoPesquisa = it },
+                    onValueChange = { textoPesquisa = it.take(80) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     textStyle = TextStyle(
@@ -258,12 +261,14 @@ fun ComunidadesScreen(
         }
 
         // NAVEGAÇÃO INFERIOR FIXA
-        NavegacaoInferiorHome(
-            telaSelecionada = "Comunidades",
+        BarraNavegacao(
+            telaSelecionada = TelaNavegacao.COMUNIDADES,
             onInicioClick = onAbrirInicio,
             onBuscarClick = onAbrirBusca,
             onComunidadesClick = {},
-            onGeladeiraClick = onAbrirGeladeira
+            onGeladeiraClick = onAbrirGeladeira,
+            onChefinhoClick = onAbrirChefinho,
+            onCriarClick = onCriarReceita
         )
     }
 }

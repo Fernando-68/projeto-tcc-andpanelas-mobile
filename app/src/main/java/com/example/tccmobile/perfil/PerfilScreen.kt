@@ -20,13 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,14 +37,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.tccmobile.R
 import coil3.compose.AsyncImage
 import com.example.tccmobile.ui.components.BarraNavegacao
+import com.example.tccmobile.ui.components.DialogoDenuncia
 import com.example.tccmobile.viewmodel.AbaPerfil
-import com.example.tccmobile.viewmodel.DenunciaPerfilState
-import com.example.tccmobile.viewmodel.MOTIVOS_DENUNCIA
 import com.example.tccmobile.viewmodel.PerfilViewModel
 import com.example.tccmobile.viewmodel.ListaSeguidoresViewModel
 import com.example.tccmobile.viewmodel.TipoListaSeguidores
@@ -67,6 +59,7 @@ fun PerfilScreen(
     onAbrirComunidades: () -> Unit,
     onAbrirGeladeira: () -> Unit,
     onAbrirChefinho: () -> Unit,
+    onCriarReceita: () -> Unit = {},
     onAbrirComunidade: (Long) -> Unit = {},
     onAbrirOutroPerfil: (Long) -> Unit = {},
     viewModel: PerfilViewModel = viewModel()
@@ -307,7 +300,6 @@ fun PerfilScreen(
                             when (estado.abaSelecionada) {
                                 AbaPerfil.COMUNIDADES -> estado.comunidades.forEach { comunidade ->
                                     ItemPerfilLista(
-                                        imagem = comunidade.imagem,
                                         imagemUrl = comunidade.imagemUrl,
                                         titulo = comunidade.nome,
                                         subtitulo = "${comunidade.membros} membros",
@@ -316,7 +308,6 @@ fun PerfilScreen(
                                 }
                                 AbaPerfil.RECEITAS -> estado.receitas.forEach { receita ->
                                     ItemPerfilLista(
-                                        imagem = receita.imagem,
                                         imagemUrl = receita.imagemUrl,
                                         titulo = receita.titulo,
                                         subtitulo = receita.tempo,
@@ -325,7 +316,6 @@ fun PerfilScreen(
                                 }
                                 AbaPerfil.SALVOS -> estado.salvos.forEach { receita ->
                                     ItemPerfilLista(
-                                        imagem = receita.imagem,
                                         imagemUrl = receita.imagemUrl,
                                         titulo = receita.titulo,
                                         subtitulo = receita.tempo,
@@ -354,22 +344,22 @@ fun PerfilScreen(
             onBuscarClick = onAbrirBusca,
             onComunidadesClick = onAbrirComunidades,
             onGeladeiraClick = onAbrirGeladeira,
-            onChefinhoClick = onAbrirChefinho
+            onChefinhoClick = onAbrirChefinho,
+            onCriarClick = onCriarReceita
         )
     }
 
-    if (estado.denuncia.aberta) {
-        DialogoDenunciaPerfil(
-            denuncia = estado.denuncia,
-            onSelecionarMotivo = viewModel::selecionarMotivo,
-            onAlterarDetalhes = viewModel::alterarDetalhes,
-            onCancelar = viewModel::fecharDenuncia,
-            onEnviar = { viewModel.enviarDenuncia(context) }
+    if (estado.denuncia.aberta || estado.denuncia.enviada) {
+        DialogoDenuncia(
+            alvo = "perfil",
+            motivo = estado.denuncia.motivo,
+            onMotivoChange = viewModel::selecionarMotivo,
+            detalhes = estado.denuncia.detalhes,
+            onDetalhesChange = viewModel::alterarDetalhes,
+            enviado = estado.denuncia.enviada,
+            onEnviar = { viewModel.enviarDenuncia(context) },
+            onFechar = viewModel::fecharDenuncia
         )
-    }
-
-    if (estado.denuncia.enviada) {
-        DialogoDenunciaEnviada(onEntendi = viewModel::fecharDenuncia)
     }
 
     if (listaEstado.aberta) {
@@ -445,7 +435,6 @@ private fun BotaoListaCompras(onClick: () -> Unit) {
 
 @Composable
 private fun ItemPerfilLista(
-    imagem: Int,
     imagemUrl: String,
     titulo: String,
     subtitulo: String,
@@ -469,122 +458,17 @@ private fun ItemPerfilLista(
                 contentScale = ContentScale.Crop
             )
         } else {
-            Image(
-                painter = painterResource(imagem),
-                contentDescription = titulo,
-                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)),
-                contentScale = ContentScale.Crop
-            )
+            Box(
+                modifier = Modifier.size(64.dp).clip(RoundedCornerShape(12.dp)).background(PerfilAvatarFundo),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("🍽️", fontSize = 24.sp)
+            }
         }
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(text = titulo, color = PerfilMarrom, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(text = subtitulo, color = PerfilCinza, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
-private fun DialogoDenunciaPerfil(
-    denuncia: DenunciaPerfilState,
-    onSelecionarMotivo: (String) -> Unit,
-    onAlterarDetalhes: (String) -> Unit,
-    onCancelar: () -> Unit,
-    onEnviar: () -> Unit
-) {
-    Dialog(onDismissRequest = onCancelar) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(text = "Denunciar Perfil", color = PerfilMarrom, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(text = "QUAL O MOTIVO DA DENÚNCIA?", color = PerfilCinza, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            MOTIVOS_DENUNCIA.forEach { motivo ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelecionarMotivo(motivo) },
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    RadioButton(
-                        selected = denuncia.motivo == motivo,
-                        onClick = { onSelecionarMotivo(motivo) },
-                        colors = RadioButtonDefaults.colors(selectedColor = PerfilVerde)
-                    )
-                    Text(text = motivo, color = PerfilMarrom, fontSize = 14.sp)
-                }
-            }
-            OutlinedTextField(
-                value = denuncia.detalhes,
-                onValueChange = onAlterarDetalhes,
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(text = "Escreva aqui mais informações sobre a denúncia...", color = PerfilCinza, fontSize = 13.sp) },
-                minLines = 3,
-                shape = RoundedCornerShape(14.dp)
-            )
-            Text(
-                text = "Nossa equipe analisará esta denúncia dentro das próximas 24 horas para garantir que as diretrizes da comunidade sejam mantidas.",
-                color = PerfilCinza,
-                fontSize = 12.sp
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                OutlinedButton(onClick = onCancelar, modifier = Modifier.weight(1f)) {
-                    Text(text = "Cancelar", color = PerfilCinza)
-                }
-                Button(
-                    onClick = onEnviar,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = PerfilVermelho)
-                ) {
-                    Text(text = "Enviar denúncia", color = Color.White)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DialogoDenunciaEnviada(onEntendi: () -> Unit) {
-    Dialog(onDismissRequest = onEntendi) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color.White)
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(PerfilAvatarFundo),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = "✓", color = PerfilVerdeEscuro, fontSize = 24.sp)
-            }
-            Text(text = "Denúncia Enviada!", color = PerfilMarrom, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                text = "Obrigado por nos ajudar a manter a comunidade do Panelas limpa e segura para todos. Analisaremos seu reporte em breve.",
-                color = PerfilCinza,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
-            Button(
-                onClick = onEntendi,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = PerfilVerde)
-            ) {
-                Text(text = "Entendi", color = Color.White)
-            }
         }
     }
 }

@@ -1,9 +1,9 @@
-
 package com.example.tccmobile
 
-import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Canvas
+import android.widget.MediaController
+import android.widget.VideoView
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -39,7 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -47,12 +46,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.viewinterop.AndroidView
 import com.example.tccmobile.data.ConteudoRepository
+import com.example.tccmobile.data.SessaoDataStore
 import kotlinx.coroutines.launch
 import coil3.compose.AsyncImage
 import com.example.tccmobile.ui.components.BarraNavegacao
+import com.example.tccmobile.ui.components.DialogoDenuncia
 import com.example.tccmobile.ui.theme.PlayfairDisplay
 
 private val FundoDetalhe = Color(0xFFFFFCF8)
@@ -70,7 +70,9 @@ fun DetalheReceitaScreen(
     onComunidadesClick: () -> Unit,
     onGeladeiraClick: () -> Unit,
     onChefinhoClick: () -> Unit,
-    onAbrirPerfil: (Long) -> Unit = {}
+    onCriarReceita: () -> Unit = {},
+    onAbrirPerfil: (Long) -> Unit = {},
+    onEditarReceita: (Long) -> Unit = {}
 ) {
 
     var abaSelecionada by remember {
@@ -108,6 +110,12 @@ fun DetalheReceitaScreen(
     var detalhesDenuncia by remember {
         mutableStateOf("")
     }
+    var usuarioLogadoId by remember { mutableStateOf(0L) }
+    var comentarioEmEdicao by remember { mutableStateOf<ConteudoRepository.Comentario?>(null) }
+    var textoComentarioEditado by remember { mutableStateOf("") }
+    var comentarioParaExcluir by remember { mutableStateOf<ConteudoRepository.Comentario?>(null) }
+    var confirmarExclusaoReceita by remember { mutableStateOf(false) }
+    var enviandoDenuncia by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var receita by remember(receitaId) { mutableStateOf<ConteudoRepository.Receita?>(null) }
@@ -115,6 +123,7 @@ fun DetalheReceitaScreen(
     var quantidadeCurtidas by remember(receitaId) { mutableStateOf(0) }
 
     LaunchedEffect(receitaId) {
+        usuarioLogadoId = SessaoDataStore(context).obterIdUsuario()
         receita = null
         erroCarregamento = ""
         runCatching { ConteudoRepository.buscarReceita(context, receitaId) }
@@ -256,7 +265,7 @@ fun DetalheReceitaScreen(
                             .size(42.dp)
                             .clip(CircleShape)
                             .background(Color(0xFFFFEFD4))
-                            .clickable { receitaAtual?.usuarioId?.takeIf { it > 0L }?.let(onAbrirPerfil) },
+                            .clickable { receitaAtual?.usuarioId?.takeIf { it > 0L && it != 1L }?.let(onAbrirPerfil) },
                         contentAlignment = Alignment.Center
                     ) {
                         if (!receitaAtual?.usuarioFoto.isNullOrBlank()) {
@@ -283,36 +292,57 @@ fun DetalheReceitaScreen(
                             color = MarromDetalhe,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable { receitaAtual?.usuarioId?.takeIf { it > 0L }?.let(onAbrirPerfil) }
-                        )
-
-                        Text(
-                            text = if (seguindo) "Seguindo" else "+ Seguir",
-                            color = VerdeDetalhe,
-                            fontSize = 13.sp,
                             modifier = Modifier.clickable {
-                                val idUsuario = receitaAtual?.usuarioId ?: 0L
-                                if (idUsuario > 0L) {
-                                    scope.launch {
-                                        runCatching { ConteudoRepository.alternarSeguir(context, idUsuario, seguindo) }
-                                            .onSuccess { seguindo = !seguindo }
-                                    }
-                                }
+                                receitaAtual?.usuarioId?.takeIf { it > 0L && it != 1L }?.let(onAbrirPerfil)
                             }
                         )
+
+                        if (receitaAtual?.usuarioId != usuarioLogadoId && receitaAtual?.usuarioId != 1L) {
+                            Text(
+                                text = if (seguindo) "Seguindo" else "+ Seguir",
+                                color = VerdeDetalhe,
+                                fontSize = 13.sp,
+                                modifier = Modifier.clickable {
+                                    val idUsuario = receitaAtual?.usuarioId ?: 0L
+                                    if (idUsuario > 0L) {
+                                        scope.launch {
+                                            runCatching { ConteudoRepository.alternarSeguir(context, idUsuario, seguindo) }
+                                                .onSuccess { seguindo = !seguindo }
+                                        }
+                                    }
+                                }
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.weight(1f))
 
-                    Text(
-                        text = "⚑ Denunciar",
-                        color = CinzaDetalhe,
-                        fontSize = 11.sp,
-                        modifier = Modifier.clickable {
-                            mostrarDialogoDenuncia = true
-                            denunciaEnviada = false
+                    if (receitaAtual?.usuarioId == usuarioLogadoId && usuarioLogadoId > 0L) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Editar Receita",
+                                color = VerdeDetalhe,
+                                fontSize = 12.sp,
+                                modifier = Modifier.clickable { onEditarReceita(receitaId) }
+                            )
+                            Text(
+                                text = "Excluir Receita",
+                                color = Color(0xFFB3261E),
+                                fontSize = 12.sp,
+                                modifier = Modifier.clickable { confirmarExclusaoReceita = true }
+                            )
                         }
-                    )
+                    } else if (receitaAtual?.usuarioId != 1L) {
+                        Text(
+                            text = "⚑ Denunciar",
+                            color = CinzaDetalhe,
+                            fontSize = 11.sp,
+                            modifier = Modifier.clickable {
+                                mostrarDialogoDenuncia = true
+                                denunciaEnviada = false
+                            }
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -325,28 +355,28 @@ fun DetalheReceitaScreen(
                 ) {
 
                     InformacaoReceita(
-                        simbolo = "◷",
+                        icone = R.drawable.relogio_receita,
                         valor = receitaAtual?.tempo.orEmpty(),
                         legenda = "Tempo",
                         modifier = Modifier.weight(1f)
                     )
 
                     InformacaoReceita(
-                        simbolo = "♨",
+                        icone = R.drawable.cafe_img,
                         valor = receitaAtual?.dificuldade.orEmpty(),
                         legenda = "Dificuldade",
                         modifier = Modifier.weight(1f)
                     )
 
                     InformacaoReceita(
-                        simbolo = "♡",
+                        icone = R.drawable.like_receita,
                         valor = receitaAtual?.custo.orEmpty(),
                         legenda = "Custo",
                         modifier = Modifier.weight(1f)
                     )
 
                     InformacaoReceita(
-                        simbolo = "♧",
+                        icone = R.drawable.porcao_img,
                         valor = receitaAtual?.porcoes.orEmpty(),
                         legenda = "Porções",
                         modifier = Modifier.weight(1f)
@@ -357,10 +387,12 @@ fun DetalheReceitaScreen(
 
                 // ETIQUETAS
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    receitaAtual?.tags.orEmpty().take(4).forEach { EtiquetaReceita(it) }
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    receitaAtual?.tags.orEmpty().chunked(4).forEach { grupo ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            grupo.forEach { tag -> EtiquetaReceita(if (tag.startsWith("#")) tag else "#$tag") }
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -374,7 +406,7 @@ fun DetalheReceitaScreen(
 
                     AcaoReceita(
                         texto = (quantidadeCurtidas + if (curtida == (receitaAtual?.curtiu ?: false)) 0 else if (curtida) 1 else -1).coerceAtLeast(0).toString(),
-                        simbolo = if (curtida) "♥" else "♡",
+                        icone = R.drawable.heart,
                         modifier = Modifier.weight(1f),
                         selecionada = curtida,
                         onClick = {
@@ -388,7 +420,7 @@ fun DetalheReceitaScreen(
 
                     AcaoReceita(
                         texto = if (salva) "Salvo" else "Salvar",
-                        simbolo = "▣",
+                        icone = R.drawable.icone_salvar,
                         modifier = Modifier.weight(1f),
                         selecionada = salva,
                         onClick = {
@@ -422,20 +454,17 @@ fun DetalheReceitaScreen(
 
                 Spacer(modifier = Modifier.height(22.dp))
 
-                // VÍDEO
-
-                Text(
-                    text = "Vídeo de passo a passo",
-                    color = MarromDetalhe,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                VideoReceita()
-
-                Spacer(modifier = Modifier.height(22.dp))
+                if (!receitaAtual?.video.isNullOrBlank()) {
+                    Text(
+                        text = "Vídeo de passo a passo",
+                        color = MarromDetalhe,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    VideoReceita(receitaAtual?.video.orEmpty())
+                    Spacer(modifier = Modifier.height(22.dp))
+                }
 
                 // ABAS INGREDIENTES / PREPARO
 
@@ -452,7 +481,8 @@ fun DetalheReceitaScreen(
                     AbaDetalheReceita(
                         texto = "Ingredientes",
                         selecionada = abaSelecionada == "Ingredientes",
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        cantos = RoundedCornerShape(topStart = 12.dp)
                     ) {
                         abaSelecionada = "Ingredientes"
                     }
@@ -460,7 +490,8 @@ fun DetalheReceitaScreen(
                     AbaDetalheReceita(
                         texto = "Modo De Preparo",
                         selecionada = abaSelecionada == "Modo de Preparo",
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        cantos = RoundedCornerShape(topEnd = 12.dp)
                     ) {
                         abaSelecionada = "Modo de Preparo"
                     }
@@ -562,7 +593,7 @@ fun DetalheReceitaScreen(
 
                     androidx.compose.material3.OutlinedTextField(
                         value = comentario,
-                        onValueChange = { comentario = it },
+                        onValueChange = { comentario = it.take(250) },
                         modifier = Modifier.weight(1f),
                         placeholder = {
                             Text("Escreva um comentário...")
@@ -580,7 +611,13 @@ fun DetalheReceitaScreen(
                         foto = item.foto,
                         usuario = item.nome,
                         texto = item.texto,
-                        onAbrirPerfil = { item.usuarioId.takeIf { it > 0L }?.let(onAbrirPerfil) }
+                        podeEditar = item.usuarioId == usuarioLogadoId && item.id > 0L,
+                        onAbrirPerfil = { item.usuarioId.takeIf { it > 0L }?.let(onAbrirPerfil) },
+                        onEditar = {
+                            comentarioEmEdicao = item
+                            textoComentarioEditado = item.texto
+                        },
+                        onExcluir = { comentarioParaExcluir = item }
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
@@ -597,24 +634,102 @@ fun DetalheReceitaScreen(
             onBuscarClick = onBuscarClick,
             onComunidadesClick = onComunidadesClick,
             onGeladeiraClick = onGeladeiraClick,
-            onChefinhoClick = onChefinhoClick
+            onChefinhoClick = onChefinhoClick,
+            onCriarClick = onCriarReceita
         )
     }
 
     if (mostrarDialogoDenuncia) {
         DialogoDenuncia(
+            alvo = "receita",
             motivo = motivoDenuncia,
             onMotivoChange = { motivoDenuncia = it },
             detalhes = detalhesDenuncia,
-            onDetalhesChange = { detalhesDenuncia = it },
+            onDetalhesChange = { detalhesDenuncia = it.take(200) },
             enviado = denunciaEnviada,
             onEnviar = {
-                denunciaEnviada = true
+                if (!enviandoDenuncia) scope.launch {
+                    enviandoDenuncia = true
+                    runCatching { ConteudoRepository.denunciarReceita(context, receitaId, motivoDenuncia, detalhesDenuncia) }
+                        .onSuccess { denunciaEnviada = true }
+                    enviandoDenuncia = false
+                }
             },
             onFechar = {
                 mostrarDialogoDenuncia = false
                 detalhesDenuncia = ""
                 motivoDenuncia = "Conteúdo impróprio ou ofensivo"
+            }
+        )
+    }
+
+    comentarioEmEdicao?.let { item ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { comentarioEmEdicao = null },
+            title = { Text("Editar comentário") },
+            text = {
+                androidx.compose.material3.OutlinedTextField(
+                    value = textoComentarioEditado,
+                    onValueChange = { textoComentarioEditado = it.take(250) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 5
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    scope.launch {
+                        runCatching { ConteudoRepository.editarComentario(context, item.id, textoComentarioEditado) }
+                            .onSuccess {
+                                receita = runCatching { ConteudoRepository.buscarReceita(context, receitaId) }.getOrNull()
+                                comentarioEmEdicao = null
+                            }
+                    }
+                }) { Text("Salvar") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { comentarioEmEdicao = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    comentarioParaExcluir?.let { item ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { comentarioParaExcluir = null },
+            title = { Text("Excluir comentário?") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    scope.launch {
+                        runCatching { ConteudoRepository.excluirComentario(context, item.id) }
+                            .onSuccess {
+                                receita = runCatching { ConteudoRepository.buscarReceita(context, receitaId) }.getOrNull()
+                                comentarioParaExcluir = null
+                            }
+                    }
+                }) { Text("Excluir") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { comentarioParaExcluir = null }) { Text("Cancelar") }
+            }
+        )
+    }
+
+    if (confirmarExclusaoReceita) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmarExclusaoReceita = false },
+            title = { Text("Excluir receita?") },
+            text = { Text("Esta ação não poderá ser desfeita.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    scope.launch {
+                        runCatching { ConteudoRepository.excluirReceita(context, receitaId) }
+                            .onSuccess { onVoltar() }
+                            .onFailure { Toast.makeText(context, it.message ?: "Não foi possível excluir a receita.", Toast.LENGTH_LONG).show() }
+                        confirmarExclusaoReceita = false
+                    }
+                }) { Text("Excluir") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirmarExclusaoReceita = false }) { Text("Cancelar") }
             }
         )
     }
@@ -624,7 +739,7 @@ fun DetalheReceitaScreen(
 
 @Composable
 private fun InformacaoReceita(
-    simbolo: String,
+    icone: Int,
     valor: String,
     legenda: String,
     modifier: Modifier = Modifier
@@ -639,11 +754,14 @@ private fun InformacaoReceita(
         verticalArrangement = Arrangement.Center
     ) {
 
-        Text(
-            text = simbolo,
-            color = VerdeDetalhe,
-            fontSize = 19.sp
+        Image(
+            painter = painterResource(icone),
+            contentDescription = legenda,
+            modifier = Modifier.size(22.dp),
+            colorFilter = ColorFilter.tint(VerdeDetalhe)
         )
+
+        Spacer(modifier = Modifier.height(4.dp))
 
         Text(
             text = valor,
@@ -686,7 +804,7 @@ private fun EtiquetaReceita(texto: String) {
 @Composable
 private fun AcaoReceita(
     texto: String,
-    simbolo: String,
+    icone: Int,
     modifier: Modifier = Modifier,
     selecionada: Boolean,
     onClick: () -> Unit
@@ -703,10 +821,19 @@ private fun AcaoReceita(
         verticalAlignment = Alignment.CenterVertically
     ) {
 
-        Text(
-            text = simbolo,
-            color = if (selecionada) VerdeDetalhe else CinzaDetalhe,
-            fontSize = 18.sp
+        Image(
+            painter = painterResource(icone),
+            contentDescription = when (icone) {
+                R.drawable.heart -> "Curtir receita"
+                else -> if (selecionada) "Remover dos salvos" else "Salvar receita"
+            },
+            modifier = Modifier.size(18.dp),
+            colorFilter = ColorFilter.tint(
+                when (icone) {
+                    R.drawable.heart -> if (selecionada) Color(0xFFE45B66) else CinzaDetalhe
+                    else -> if (selecionada) VerdeDetalhe else MarromDetalhe
+                }
+            )
         )
 
         Spacer(modifier = Modifier.width(5.dp))
@@ -728,12 +855,14 @@ private fun AbaDetalheReceita(
     texto: String,
     selecionada: Boolean,
     modifier: Modifier = Modifier,
+    cantos: RoundedCornerShape,
     onClick: () -> Unit
 ) {
 
     Box(
         modifier = modifier
             .height(44.dp)
+            .clip(cantos)
             .background(
                 if (selecionada) MarromDetalhe else FundoDetalhe
             )
@@ -762,6 +891,7 @@ private fun IngredienteReceita(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(10.dp))
             .border(1.dp, BordaDetalhe, RoundedCornerShape(10.dp))
             .background(Color.White, RoundedCornerShape(10.dp))
             .padding(horizontal = 12.dp, vertical = 13.dp),
@@ -833,7 +963,10 @@ private fun ComentarioReceita(
     foto: String = "",
     usuario: String,
     texto: String,
-    onAbrirPerfil: () -> Unit = {}
+    podeEditar: Boolean = false,
+    onAbrirPerfil: () -> Unit = {},
+    onEditar: () -> Unit = {},
+    onExcluir: () -> Unit = {}
 ) {
 
     Row(
@@ -886,23 +1019,22 @@ private fun ComentarioReceita(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // ÍCONE EDITAR
-                Image(
-                    painter = painterResource(R.drawable.lapis_editar),
-                    contentDescription = "Editar comentário",
-                    modifier = Modifier.size(18.dp)
-                )
-
-                // ÍCONE EXCLUIR
-                Image(
-                    painter = painterResource(R.drawable.excluir),
-                    contentDescription = "Excluir comentário",
-                    modifier = Modifier.size(18.dp)
-                )
+            if (podeEditar) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.lapis_editar),
+                        contentDescription = "Editar comentário",
+                        modifier = Modifier.size(18.dp).clickable(onClick = onEditar)
+                    )
+                    Image(
+                        painter = painterResource(R.drawable.excluir),
+                        contentDescription = "Excluir comentário",
+                        modifier = Modifier.size(18.dp).clickable(onClick = onExcluir)
+                    )
+                }
             }
         }
     }
@@ -913,93 +1045,29 @@ private fun ComentarioReceita(
 
 
 @Composable
-private fun VideoReceita() {
-
-    val contexto = LocalContext.current
-
-    Box(
+private fun VideoReceita(url: String) {
+    val context = LocalContext.current
+    androidx.compose.ui.viewinterop.AndroidView(
+        factory = { contexto ->
+            VideoView(contexto).apply {
+                val controller = MediaController(contexto)
+                controller.setAnchorView(this)
+                setMediaController(controller)
+                tag = url
+                setVideoURI(Uri.parse(url))
+            }
+        },
+        update = { video ->
+            if (video.tag != url) {
+                video.tag = url
+                video.setVideoURI(Uri.parse(url))
+            }
+        },
         modifier = Modifier
             .fillMaxWidth()
             .height(190.dp)
             .clip(RoundedCornerShape(13.dp))
-            .clickable {
-
-                val enderecoVideo =
-                    "https://www.youtube.com/watch?v=9zPc5lVEIQA"
-
-                val intent = Intent(
-                    Intent.ACTION_VIEW,
-                    Uri.parse(enderecoVideo)
-                )
-
-                contexto.startActivity(intent)
-            }
-    ) {
-
-        // IMAGEM DE CAPA
-
-        Image(
-            painter = painterResource(
-                R.drawable.frango_ao_limao_siciliano
-            ),
-            contentDescription = "Assistir vídeo da receita",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
-
-        // SOBREPOSIÇÃO ESCURA
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Color.Black.copy(alpha = 0.30f)
-                )
-        )
-
-        // BOTÃO DE REPRODUÇÃO
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(62.dp)
-                .background(
-                    VerdeDetalhe,
-                    CircleShape
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-
-            Canvas(
-                modifier = Modifier
-                    .size(25.dp)
-            ) {
-                val caminho = Path().apply {
-                    moveTo(size.width * 0.20f, 0f)
-                    lineTo(size.width * 0.20f, size.height)
-                    lineTo(size.width, size.height / 2f)
-                    close()
-                }
-
-                drawPath(
-                    path = caminho,
-                    color = Color.White
-                )
-            }
-        }
-
-        // INDICAÇÃO
-
-        Text(
-            text = "Assistir no YouTube",
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 12.dp)
-        )
-    }
+    )
 }
 
 @Composable
@@ -1010,6 +1078,7 @@ private fun CardPassoPreparo(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(13.dp))
             .border(
                 width = 1.5.dp,
                 color = Color(0xFFE8DCC9),
@@ -1048,294 +1117,5 @@ private fun CardPassoPreparo(
             lineHeight = 24.sp,
             modifier = Modifier.weight(1f)
         )
-    }
-}
-
-
-@Composable
-private fun DialogoDenuncia(
-    motivo: String,
-    onMotivoChange: (String) -> Unit,
-    detalhes: String,
-    onDetalhesChange: (String) -> Unit,
-    enviado: Boolean,
-    onEnviar: () -> Unit,
-    onFechar: () -> Unit
-) {
-    val motivos = listOf(
-        "Conteúdo impróprio ou ofensivo",
-        "Spam ou propaganda indesejada",
-        "Não tem relação com culinária",
-        "Violação de direitos autorais",
-        "Outro motivo"
-    )
-
-    Dialog(
-        onDismissRequest = onFechar,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(0.90f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.White)
-                .border(
-                    1.dp,
-                    BordaDetalhe,
-                    RoundedCornerShape(18.dp)
-                )
-                .padding(18.dp)
-        ) {
-
-            // CABEÇALHO
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (enviado) "Denúncia enviada" else "Denunciar Publicação",
-                    color = MarromDetalhe,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(FundoDetalhe)
-                        .clickable { onFechar() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "×",
-                        color = CinzaDetalhe,
-                        fontSize = 22.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (enviado) {
-
-                // CONFIRMAÇÃO DE ENVIO
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 14.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(66.dp)
-                            .background(
-                                Color(0xFFE5F4EE),
-                                CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "✓",
-                            color = VerdeDetalhe,
-                            fontSize = 34.sp
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "Denúncia Enviada!",
-                        color = MarromDetalhe,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Text(
-                        text = "Obrigado por nos ajudar a manter a comunidade do Panelas limpa e segura para todos. Analisaremos seu reporte em breve.",
-                        color = CinzaDetalhe,
-                        fontSize = 14.sp,
-                        lineHeight = 21.sp,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(20.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(VerdeDetalhe)
-                            .clickable { onFechar() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Entendi",
-                            color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-            } else {
-
-                // FORMULÁRIO DE DENÚNCIA
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 440.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = "QUAL O MOTIVO DA DENÚNCIA?",
-                        color = CinzaDetalhe,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    motivos.forEach { opcao ->
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onMotivoChange(opcao)
-                                }
-                                .padding(vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .border(
-                                        width = 1.8.dp,
-                                        color = if (motivo == opcao)
-                                            VerdeDetalhe
-                                        else
-                                            BordaDetalhe,
-                                        shape = CircleShape
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (motivo == opcao) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .background(
-                                                VerdeDetalhe,
-                                                CircleShape
-                                            )
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(11.dp))
-
-                            Text(
-                                text = opcao,
-                                color = MarromDetalhe,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "Detalhes adicionais (opcional)",
-                        color = CinzaDetalhe,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    androidx.compose.material3.OutlinedTextField(
-                        value = detalhes,
-                        onValueChange = onDetalhesChange,
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = {
-                            Text(
-                                "Escreva aqui mais informações sobre a denúncia...",
-                                fontSize = 12.sp,
-                                color = CinzaDetalhe
-                            )
-                        },
-                        minLines = 3,
-                        maxLines = 4,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "Nossa equipe poderá analisar esta denúncia para garantir que as diretrizes da comunidade sejam mantidas.",
-                        color = CinzaDetalhe,
-                        fontSize = 11.sp,
-                        lineHeight = 16.sp
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // BOTÕES
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .border(
-                                1.dp,
-                                BordaDetalhe,
-                                RoundedCornerShape(10.dp)
-                            )
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onFechar() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Cancelar",
-                            color = CinzaDetalhe,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(46.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFFD71930))
-                            .clickable { onEnviar() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Enviar denúncia",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
-        }
     }
 }

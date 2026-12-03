@@ -12,7 +12,8 @@ object PerfilRepository {
         nome: String,
         usuario: String,
         bio: String,
-        bannerUrl: String? = null
+        bannerUrl: String? = null,
+        fotoPerfilUrl: String? = null
     ) {
         val token = SessaoDataStore(context).obterToken()
 
@@ -24,7 +25,8 @@ object PerfilRepository {
             .put("nome", nome.trim())
             .put("username", usuario.trim().removePrefix("@"))
             .put("descricao", bio.trim())
-        bannerUrl?.let { body.put("banner_url", it) }
+        bannerUrl?.let { body.put("banner_url", it.take(2000)) }
+        fotoPerfilUrl?.let { body.put("foto_perfil", it.take(2000)) }
 
         ApiClient.request(
             ApiConfig.API_ENTRE_PANELAS,
@@ -85,8 +87,9 @@ object PerfilRepository {
                 id = receita.optLong("id"),
                 imagem = R.drawable.frango_ao_limao,
                 titulo = receita.optString("titulo").ifBlank { receita.optString("nome", "Receita") },
-                tempo = formatarTempo(receita.opt("tempo_preparo")),
-                imagemUrl = receita.optString("imagem_url")
+                tempo = formatarTempo(receita.opt("tempo").takeUnless { it == JSONObject.NULL } ?: receita.opt("tempo_preparo")),
+                imagemUrl = receita.optString("foto")
+                    .ifBlank { receita.optString("imagem_url") }
                     .ifBlank { receita.optString("foto_url") }
                     .ifBlank { receita.optString("imagem") }
             )
@@ -102,8 +105,9 @@ object PerfilRepository {
                 id = receita.optLong("id"),
                 imagem = R.drawable.frango_ao_limao,
                 titulo = receita.optString("titulo").ifBlank { receita.optString("nome", "Receita") },
-                tempo = formatarTempo(receita.opt("tempo_preparo")),
-                imagemUrl = receita.optString("imagem_url")
+                tempo = formatarTempo(receita.opt("tempo").takeUnless { it == JSONObject.NULL } ?: receita.opt("tempo_preparo")),
+                imagemUrl = receita.optString("foto")
+                    .ifBlank { receita.optString("imagem_url") }
                     .ifBlank { receita.optString("foto_url") }
                     .ifBlank { receita.optString("imagem") }
             )
@@ -120,9 +124,9 @@ object PerfilRepository {
                 imagem = R.drawable.moqueca_baiana,
                 nome = comunidade.optString("nome").ifBlank { comunidade.optString("titulo", "Comunidade") },
                 membros = formatarContadorPerfil(comunidade.optLong("qtd_membros")),
-                imagemUrl = comunidade.optString("foto_capa")
-                    .ifBlank { comunidade.optString("banner_url") }
+                imagemUrl = comunidade.optString("foto_url")
                     .ifBlank { comunidade.optString("imagem_url") }
+                    .ifBlank { comunidade.optString("foto_capa") }
             )
         }.filter { it.id > 0L }
 
@@ -216,7 +220,14 @@ object PerfilRepository {
 
     private fun formatarTempo(valor: Any?): String {
         if (valor == null || valor == JSONObject.NULL) return "Tempo não informado"
-        return if (valor is Number) "${valor.toInt()} min" else valor.toString()
+        if (valor is Number) return "${valor.toInt()} min"
+        val texto = valor.toString().trim()
+        val tempo = Regex("^(\\d{1,3}):(\\d{2})(?::\\d{2})?$").matchEntire(texto)
+        if (tempo != null) {
+            val total = (tempo.groupValues[1].toIntOrNull() ?: 0) * 60 + (tempo.groupValues[2].toIntOrNull() ?: 0)
+            return if (total >= 60) "${total / 60}h ${total % 60}min" else "$total min"
+        }
+        return texto
     }
 
 }

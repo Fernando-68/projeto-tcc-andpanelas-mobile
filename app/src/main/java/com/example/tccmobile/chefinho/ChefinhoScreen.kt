@@ -88,6 +88,7 @@ fun ChefinhoScreen(
     onAbrirComunidades: () -> Unit,
     onAbrirGeladeira: () -> Unit,
     onAbrirReceita: (Long) -> Unit,
+    onCriarReceita: () -> Unit = {},
     viewModel: ChefinhoViewModel = viewModel()
 ) {
     val estado by viewModel.estado.collectAsState()
@@ -111,7 +112,6 @@ fun ChefinhoScreen(
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            // Ao sair desta tela, a próxima entrada começa com a mensagem de boas-vindas.
             viewModel.reiniciarChat()
         }
     }
@@ -442,7 +442,8 @@ fun ChefinhoScreen(
             onBuscarClick = onAbrirBusca,
             onComunidadesClick = onAbrirComunidades,
             onGeladeiraClick = onAbrirGeladeira,
-            onChefinhoClick = {}
+            onChefinhoClick = {},
+            onCriarClick = onCriarReceita
         )
     }
 }

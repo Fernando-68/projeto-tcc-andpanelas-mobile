@@ -1,4 +1,3 @@
-
 package com.example.tccmobile.ui.components
 
 import androidx.compose.foundation.background
@@ -31,6 +30,7 @@ private val BordaDenuncia = Color(0xFFEDE2D0)
 
 @Composable
 fun DialogoDenuncia(
+    alvo: String = "publicação",
     motivo: String,
     onMotivoChange: (String) -> Unit,
     detalhes: String,
@@ -71,7 +71,7 @@ fun DialogoDenuncia(
                     text = if (enviado) {
                         "Denúncia enviada"
                     } else {
-                        "Denunciar publicação"
+                        "Denunciar $alvo"
                     },
                     color = MarromDenuncia,
                     fontSize = 18.sp,
@@ -161,7 +161,7 @@ fun DialogoDenuncia(
             } else {
 
                 Text(
-                    text = "Por que deseja denunciar esta publicação?",
+                    text = "Por que deseja denunciar $alvo?",
                     color = CinzaDenuncia,
                     fontSize = 13.sp
                 )
@@ -198,7 +198,7 @@ fun DialogoDenuncia(
 
                 OutlinedTextField(
                     value = detalhes,
-                    onValueChange = onDetalhesChange,
+                    onValueChange = { onDetalhesChange(it.take(200)) },
                     modifier = Modifier.fillMaxWidth(),
                     placeholder = {
                         Text("Descreva os detalhes (opcional)")
@@ -245,4 +245,3 @@ fun DialogoDenuncia(
         }
     }
 }
-

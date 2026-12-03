@@ -50,7 +50,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tccmobile.R
-import com.example.tccmobile.home.NavegacaoInferiorHome
+import com.example.tccmobile.ui.theme.components.BarraNavegacao
+import com.example.tccmobile.ui.theme.components.TelaNavegacao
 
 private val FundoCriarComunidade = Color(0xFFFFFCF8)
 private val MarromCriarComunidade = Color(0xFF38251A)
@@ -65,7 +66,11 @@ fun CriarComunidadeScreen(
     onAbrirInicio: () -> Unit,
     onAbrirBusca: () -> Unit,
     onAbrirComunidades: () -> Unit,
-    onAbrirGeladeira: () -> Unit
+    onAbrirGeladeira: () -> Unit,
+    onAbrirChefinho: () -> Unit = {},
+    onCriarReceita: () -> Unit = {},
+    comunidadeId: Long = 0L,
+    onSalvarEdicao: (Long, String, String, String, String, String) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -75,6 +80,7 @@ fun CriarComunidadeScreen(
     var bannerUrl by remember { mutableStateOf("") }
     var carregandoImagem by remember { mutableStateOf(false) }
     var categorias by remember { mutableStateOf(emptyList<String>()) }
+    var mostrarCategoriaPersonalizada by remember { mutableStateOf(false) }
 
     val seletorBanner = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
@@ -83,7 +89,7 @@ fun CriarComunidadeScreen(
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Não foi possível ler a imagem.")
                 ImagemRepository().enviarFoto(bytes)
-            }.onSuccess { bannerUrl = it }
+            }.onSuccess { bannerUrl = it.take(2000) }
                 .onFailure { Toast.makeText(context, it.message ?: "Falha ao enviar a capa.", Toast.LENGTH_LONG).show() }
             carregandoImagem = false
         }
@@ -96,7 +102,7 @@ fun CriarComunidadeScreen(
                 val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                     ?: error("Não foi possível ler a imagem.")
                 ImagemRepository().enviarFoto(bytes)
-            }.onSuccess { fotoUrl = it }
+            }.onSuccess { fotoUrl = it.take(2000) }
                 .onFailure { Toast.makeText(context, it.message ?: "Falha ao enviar o ícone.", Toast.LENGTH_LONG).show() }
             carregandoImagem = false
         }
@@ -106,21 +112,25 @@ fun CriarComunidadeScreen(
         mutableStateOf("Confeitaria & Doces")
     }
 
-    var categoriaPersonalizada by remember {
-        mutableStateOf("")
-    }
-
-    var mostrarCategoriaPersonalizada by remember {
-        mutableStateOf(false)
-    }
-
     var mostrarErro by remember {
         mutableStateOf(false)
     }
 
     LaunchedEffect(Unit) {
         runCatching { categorias = ConteudoRepository.carregarCategoriasComunidade(context).map { it.nome } }
-        categoriaSelecionada = categorias.firstOrNull().orEmpty()
+        if (categoriaSelecionada.isBlank() || categoriaSelecionada == "Confeitaria & Doces") categoriaSelecionada = categorias.firstOrNull().orEmpty()
+    }
+
+    LaunchedEffect(comunidadeId) {
+        if (comunidadeId > 0L) {
+            runCatching { ConteudoRepository.buscarComunidade(context, comunidadeId) }.onSuccess { comunidade ->
+                nome = comunidade.nome
+                descricao = comunidade.descricao
+                categoriaSelecionada = comunidade.categoria
+                fotoUrl = comunidade.foto
+                bannerUrl = comunidade.banner
+            }.onFailure { Toast.makeText(context, it.message ?: "Não foi possível carregar a comunidade.", Toast.LENGTH_LONG).show() }
+        }
     }
 
     Column(
@@ -166,7 +176,7 @@ fun CriarComunidadeScreen(
 
                 Column {
                     Text(
-                        text = "Criar Nova Comunidade",
+                        text = if (comunidadeId > 0L) "Editar Comunidade" else "Criar Nova Comunidade",
                         color = MarromCriarComunidade,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
@@ -313,13 +323,13 @@ fun CriarComunidadeScreen(
 
                 CampoTituloCriarComunidade(
                     "Nome da comunidade *",
-                    "${nome.length}/60"
+                    "${nome.length}/80"
                 )
 
                 CampoTextoCriarComunidade(
                     valor = nome,
                     aoAlterar = {
-                        nome = it.take(60)
+                        nome = it.take(80)
                         mostrarErro = false
                     },
                     placeholder = "Ex: Panificação Artesanal, Massas..."
@@ -382,74 +392,6 @@ fun CriarComunidadeScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-
-                    if (mostrarCategoriaPersonalizada) {
-
-                        Box(
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            CampoTextoCriarComunidade(
-                                valor = categoriaPersonalizada,
-                                aoAlterar = {
-                                    categoriaPersonalizada = it
-                                },
-                                placeholder = "Outra categoria"
-                            )
-                        }
-
-                    } else {
-
-                        Text(
-                            text = "Outra categoria",
-                            color = TextoCriarComunidade,
-                            fontSize = 11.sp,
-                            modifier = Modifier
-                                .weight(1f)
-                                .border(
-                                    1.dp,
-                                    BordaCriarComunidade,
-                                    RoundedCornerShape(9.dp)
-                                )
-                                .background(
-                                    Color.White,
-                                    RoundedCornerShape(9.dp)
-                                )
-                                .clickable {
-                                    mostrarCategoriaPersonalizada = true
-                                    categoriaSelecionada = ""
-                                }
-                                .padding(12.dp)
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.width(8.dp))
-
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .background(
-                                VerdeCriarComunidade,
-                                RoundedCornerShape(9.dp)
-                            )
-                            .clickable {
-                                if (categoriaPersonalizada.isNotBlank()) {
-                                    categoriaSelecionada = categoriaPersonalizada
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "+",
-                            color = Color.White,
-                            fontSize = 23.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-
                 if (mostrarErro) {
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -504,28 +446,17 @@ fun CriarComunidadeScreen(
                             )
                             .clickable {
 
-                                val categoriaFinal =
-                                    if (categoriaSelecionada.isNotBlank()) {
-                                        categoriaSelecionada
-                                    } else {
-                                        categoriaPersonalizada
-                                    }
-
                                 if (
                                     nome.isNotBlank() &&
                                     descricao.isNotBlank() &&
-                                    categoriaFinal.isNotBlank() && fotoUrl.isNotBlank() && bannerUrl.isNotBlank() && !carregandoImagem
+                                    categorias.contains(categoriaSelecionada) && fotoUrl.isNotBlank() && bannerUrl.isNotBlank() && !carregandoImagem
                                 ) {
                                     mostrarErro = false
-
-                                    onCriarComunidade(
-                                        nome.trim(),
-                                        descricao.trim(),
-                                        categoriaFinal,
-                                        fotoUrl,
-                                        bannerUrl
-                                    )
-
+                                    if (comunidadeId > 0L) {
+                                        onSalvarEdicao(comunidadeId, nome.trim(), descricao.trim(), categoriaSelecionada, fotoUrl, bannerUrl)
+                                    } else {
+                                        onCriarComunidade(nome.trim(), descricao.trim(), categoriaSelecionada, fotoUrl, bannerUrl)
+                                    }
                                 } else {
                                     mostrarErro = true
                                 }
@@ -533,7 +464,7 @@ fun CriarComunidadeScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Criar Comunidade",
+                            text = if (comunidadeId > 0L) "Salvar" else "Criar Comunidade",
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
@@ -546,12 +477,14 @@ fun CriarComunidadeScreen(
         }
 
         // NAVEGAÇÃO INFERIOR
-        NavegacaoInferiorHome(
-            telaSelecionada = "Comunidades",
+        BarraNavegacao(
+            telaSelecionada = TelaNavegacao.COMUNIDADES,
             onInicioClick = onAbrirInicio,
             onBuscarClick = onAbrirBusca,
             onComunidadesClick = onAbrirComunidades,
-            onGeladeiraClick = onAbrirGeladeira
+            onGeladeiraClick = onAbrirGeladeira,
+            onChefinhoClick = onAbrirChefinho,
+            onCriarClick = onCriarReceita
         )
     }
 }

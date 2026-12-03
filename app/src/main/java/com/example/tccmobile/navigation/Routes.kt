@@ -18,8 +18,10 @@ object Routes {
     const val TERMOS_PRIVACIDADE = "termos-privacidade"
 
     const val DETALHE_RECEITA = "detalhe-receita/{receitaId}"
+    const val EDITAR_RECEITA = "editar-receita/{receitaId}"
 
     fun detalheReceita(receitaId: Long) = "detalhe-receita/$receitaId"
+    fun editarReceita(receitaId: Long) = "editar-receita/$receitaId"
 
     const val BUSCA = "busca"
 
@@ -28,6 +30,9 @@ object Routes {
     const val COMUNIDADES = "comunidades"
 
     const val CRIAR_COMUNIDADE = "criar-comunidade"
+    const val EDITAR_COMUNIDADE = "editar-comunidade/{comunidadeId}"
+
+    fun editarComunidade(comunidadeId: Long) = "editar-comunidade/$comunidadeId"
     const val CRIAR_RECEITA_ETAPA1 = "criar-receita/etapa1"
     const val CRIAR_RECEITA_ETAPA2 = "criar-receita/etapa2"
     const val CRIAR_RECEITA_ETAPA3 = "criar-receita/etapa3"
