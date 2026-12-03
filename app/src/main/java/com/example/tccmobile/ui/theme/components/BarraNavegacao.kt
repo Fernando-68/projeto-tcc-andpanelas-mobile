@@ -4,20 +4,13 @@ import android.annotation.SuppressLint
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,6 +18,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +42,14 @@ fun BarraNavegacao(
     onChefinhoClick: () -> Unit,
     onCriarClick: () -> Unit = {}
 ) {
+    val scrollState = rememberScrollState()
+
+    LaunchedEffect(telaSelecionada) {
+        if (telaSelecionada == TelaNavegacao.CHEFINHO) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -66,13 +68,13 @@ fun BarraNavegacao(
                 .fillMaxWidth()
                 .height(76.dp)
         ) {
-            val larguraItem = maxWidth / 5
+            val larguraItem = maxWidth / 4
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(76.dp)
-                    .offset(y = (0).dp),
+                    .horizontalScroll(scrollState),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ItemNavegacao(larguraItem, R.drawable.home, "Início", telaSelecionada == TelaNavegacao.INICIO, onInicioClick)
@@ -85,8 +87,8 @@ fun BarraNavegacao(
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .offset(y = (-34).dp)
-                    .size(46.dp)
+                    .offset(y = (-30).dp)
+                    .size(50.dp)
                     .background(VerdeNavegacao, CircleShape)
                     .clickable(onClick = onCriarClick),
                 contentAlignment = Alignment.Center
@@ -115,13 +117,15 @@ private fun ItemNavegacao(
     Column(
         modifier = Modifier
             .width(largura)
-            .clickable { onClick() },
-        horizontalAlignment = Alignment.CenterHorizontally
+            .clickable { onClick() }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Image(
             painter = painterResource(imagem),
             contentDescription = texto,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(22.dp),
             contentScale = ContentScale.Fit,
             colorFilter = ColorFilter.tint(cor)
         )
@@ -131,8 +135,11 @@ private fun ItemNavegacao(
         Text(
             text = texto,
             color = cor,
-            fontSize = 11.sp,
-            fontWeight = if (selecionado) FontWeight.SemiBold else FontWeight.Normal
+            fontSize = 10.5.sp,
+            fontWeight = if (selecionado) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

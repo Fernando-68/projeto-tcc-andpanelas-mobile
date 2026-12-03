@@ -55,6 +55,7 @@ import kotlinx.coroutines.delay
 import org.json.JSONArray
 import org.json.JSONObject
 import android.widget.Toast
+import java.text.Normalizer
 
 private val FundoBusca = Color(0xFFFFFCF8)
 private val MarromBusca = Color(0xFF38251A)
@@ -116,7 +117,6 @@ fun BuscaScreen(
     var categoriaReceitaSelecionada by remember { mutableStateOf<ConteudoRepository.Catalogo?>(null) }
     var comunidades by remember { mutableStateOf(emptyList<ComunidadeBusca>()) }
     var receitasIngredientes by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
-    var quantidadeIngrediente by remember { mutableStateOf("1") }
     var meusIngredientes by remember { mutableStateOf(emptyList<IngredienteBuscaSelecionado>()) }
     var mostrarSugestoesIngredientes by remember { mutableStateOf(false) }
     var sugestaoChefinho by remember { mutableStateOf<JSONObject?>(null) }
@@ -391,10 +391,6 @@ fun BuscaScreen(
                         onNomeIngredienteChange = {
                             textoPesquisa = it.take(35)
                         },
-                        quantidade = quantidadeIngrediente,
-                        onQuantidadeChange = {
-                            quantidadeIngrediente = it
-                        },
                         ingredientes = meusIngredientes,
                         onAdicionarIngrediente = { nome, qtd ->
 
@@ -412,7 +408,6 @@ fun BuscaScreen(
                                 )
 
                                 textoPesquisa = ""
-                                quantidadeIngrediente = "1"
                                 mostrarSugestoesIngredientes = false
                             }
                         },
@@ -517,10 +512,25 @@ private fun ReceitasBusca(
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
         if (textoPesquisa.isBlank() && categoriaSelecionada == null) {
             Text("Categorias", color = MarromBusca, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
-            categorias.chunked(2).forEach { grupo ->
+            val coresCategorias = listOf(
+                Color(0xFFFFECD5), // Laranja Suave / Pêssego
+                Color(0xFFE2F0D9), // Verde Suave
+                Color(0xFFFCE4D6), // Coral / Rosa Suave
+                Color(0xFFFFF2CC), // Amarelo Suave
+                Color(0xFFDEEBF7), // Azul Suave
+                Color(0xFFE8DAEF), // Lilás / Lavanda
+                Color(0xFFD5F5E3), // Menta Suave
+                Color(0xFFFCF3CF), // Creme Suave
+                Color(0xFFFADBD8), // Rosa Pastel
+                Color(0xFFE5E8E8)  // Cinza Água
+            )
+            categorias.chunked(2).forEachIndexed { indexLinha, grupo ->
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    grupo.forEach { categoria ->
-                        CategoriaReceitaBusca("🍽️", categoria.nome, Color(0xFFFFECD5), Modifier.weight(1f)) {
+                    grupo.forEachIndexed { indexColuna, categoria ->
+                        val indexTotal = indexLinha * 2 + indexColuna
+                        val cor = coresCategorias[indexTotal % coresCategorias.size]
+                        val emoji = obterEmojiParaCategoria(categoria.nome)
+                        CategoriaReceitaBusca(emoji, categoria.nome, cor, Modifier.weight(1f)) {
                             onSelecionarCategoria(categoria)
                         }
                     }
@@ -532,6 +542,7 @@ private fun ReceitasBusca(
             if (categoriaSelecionada != null) {
                 Text("‹ Todas as categorias", color = VerdeBusca, modifier = Modifier.clickable(onClick = onVoltarCategorias).padding(horizontal = 16.dp, vertical = 12.dp))
                 Text(categoriaSelecionada.nome, color = MarromBusca, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp))
+                Spacer(Modifier.height(14.dp))
             } else if (receitas.isNotEmpty()) {
                 Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${receitas.size} resultados encontrados", color = CinzaBusca, fontSize = 12.sp, modifier = Modifier.weight(1f))
@@ -703,6 +714,31 @@ private fun ChipReceitaBusca(
     }
 }
 
+private fun String.removerAcentos(): String = Normalizer.normalize(this, Normalizer.Form.NFD)
+    .replace("\\p{Mn}+".toRegex(), "")
+
+private fun obterEmojiParaCategoria(nome: String): String {
+    val nomeLower = nome.lowercase().removerAcentos()
+    return when {
+        "massa" in nomeLower || "macarrao" in nomeLower -> "🍝"
+        "doce" in nomeLower || "sobremesa" in nomeLower || "bolo" in nomeLower -> "🍰"
+        "bebida" in nomeLower || "suco" in nomeLower || "drink" in nomeLower -> "🍹"
+        "carne" in nomeLower || "churrasco" in nomeLower || "bife" in nomeLower -> "🥩"
+        "frango" in nomeLower || "aves" in nomeLower -> "🍗"
+        "peixe" in nomeLower || "frutos do mar" in nomeLower -> "🐟"
+        "salada" in nomeLower || "vegetaria" in nomeLower || "fit" in nomeLower || "saudavel" in nomeLower -> "🥗"
+        "pao" in nomeLower || "padaria" in nomeLower || "lanche" in nomeLower -> "🥪"
+        "sopa" in nomeLower || "caldo" in nomeLower -> "🥣"
+        "pizza" in nomeLower -> "🍕"
+        "japonesa" in nomeLower || "sushi" in nomeLower -> "🍣"
+        "mexicana" in nomeLower || "taco" in nomeLower -> "🌮"
+        "sorvete" in nomeLower -> "🍨"
+        "arroz" in nomeLower || "grao" in nomeLower -> "🍚"
+        "ovo" in nomeLower || "cafe" in nomeLower -> "🍳"
+        else -> "🍽️"
+    }
+}
+
 @Composable
 private fun CategoriaReceitaBusca(
     emoji: String,
@@ -830,8 +866,6 @@ private fun TextoCategoriaBusca(
 private fun IngredientesBusca(
     nomeIngrediente: String,
     onNomeIngredienteChange: (String) -> Unit,
-    quantidade: String,
-    onQuantidadeChange: (String) -> Unit,
     ingredientes: List<IngredienteBuscaSelecionado>,
     onAdicionarIngrediente: (String, String) -> Unit,
     onRemoverIngrediente: (String) -> Unit,
@@ -894,19 +928,16 @@ private fun IngredientesBusca(
             ) {
 
                 BasicTextField(
-                    value = quantidade,
-                    onValueChange = {
-                        val valor = it.filter(Char::isDigit).take(4)
-                        if (valor.isBlank() || valor.toIntOrNull()?.let { numero -> numero in 1..1000 } == true) onQuantidadeChange(valor)
-                    },
+                    value = nomeIngrediente,
+                    onValueChange = onNomeIngredienteChange,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 ) { campoInterno ->
 
                     Box {
-                        if (quantidade.isEmpty()) {
+                        if (nomeIngrediente.isEmpty()) {
                             Text(
-                                text = "Qtd.",
+                                text = "Digite o ingrediente...",
                                 color = CinzaBusca,
                                 fontSize = 14.sp
                             )
@@ -925,7 +956,7 @@ private fun IngredientesBusca(
                     .clickable {
                         onAdicionarIngrediente(
                             nomeIngrediente,
-                            quantidade.ifBlank { "1" }
+                            "1"
                         )
                     },
                 contentAlignment = Alignment.Center
@@ -978,7 +1009,7 @@ private fun IngredientesBusca(
                         if (!jaAdicionado) {
                             onAdicionarIngrediente(
                                 ingrediente,
-                                quantidade.ifBlank { "1" }
+                                "1"
                             )
                         }
                     }

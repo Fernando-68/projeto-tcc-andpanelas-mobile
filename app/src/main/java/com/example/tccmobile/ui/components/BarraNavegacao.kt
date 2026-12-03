@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -17,6 +18,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,6 +44,12 @@ fun BarraNavegacao(
 ) {
     val scrollState = rememberScrollState()
 
+    LaunchedEffect(telaSelecionada) {
+        if (telaSelecionada == TelaNavegacao.CHEFINHO) {
+            scrollState.animateScrollTo(scrollState.maxValue)
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -55,48 +63,32 @@ fun BarraNavegacao(
                 .background(BordaNavegacao)
         )
 
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(80.dp)
+                .height(76.dp)
         ) {
+            val larguraItem = maxWidth / 4
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(80.dp)
+                    .height(76.dp)
                     .horizontalScroll(scrollState),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val larguraItem = 85.dp
-                
-                Spacer(modifier = Modifier.width(16.dp))
-                
-                // Grupo 1: Início e Buscar
                 ItemNavegacao(larguraItem, R.drawable.home, "Início", telaSelecionada == TelaNavegacao.INICIO, onInicioClick)
                 ItemNavegacao(larguraItem, R.drawable.lupa, "Buscar", telaSelecionada == TelaNavegacao.BUSCAR, onBuscarClick)
-                
-                // Espaço central para o botão verde fixo não cobrir as Comunidades
-                // Aumentado para garantir que os itens fiquem bem distribuídos e o scroll funcione
-                Spacer(modifier = Modifier.width(100.dp))
-                
-                // Grupo 2: Comunidades e Geladeira
                 ItemNavegacao(larguraItem, R.drawable.users_alter, "Comunidades", telaSelecionada == TelaNavegacao.COMUNIDADES, onComunidadesClick)
                 ItemNavegacao(larguraItem, R.drawable.geladeira, "Geladeira", telaSelecionada == TelaNavegacao.GELADEIRA, onGeladeiraClick)
-                
-                // Espaço extra para "esconder" o Chefinho IA para fora da tela inicial à direita
-                Spacer(modifier = Modifier.width(80.dp))
-                
                 ItemNavegacao(larguraItem, R.drawable.chat_hat, "Chefinho IA", telaSelecionada == TelaNavegacao.CHEFINHO, onChefinhoClick)
-                
-                Spacer(modifier = Modifier.width(40.dp))
             }
 
-            // O botão verde "+" fica fixo no centro horizontal da TELA (independente do scroll)
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .offset(y = (-32).dp)
-                    .size(54.dp)
+                    .offset(y = (-30).dp)
+                    .size(50.dp)
                     .background(VerdeNavegacao, CircleShape)
                     .clickable(onClick = onCriarClick),
                 contentAlignment = Alignment.Center
@@ -104,7 +96,7 @@ fun BarraNavegacao(
                 Text(
                     text = "+",
                     color = Color.White,
-                    fontSize = 36.sp,
+                    fontSize = 32.sp,
                     fontWeight = FontWeight.Light
                 )
             }
@@ -127,24 +119,27 @@ private fun ItemNavegacao(
             .width(largura)
             .clickable { onClick() }
             .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
         Image(
             painter = painterResource(imagem),
             contentDescription = texto,
-            modifier = Modifier.size(24.dp),
+            modifier = Modifier.size(22.dp),
             contentScale = ContentScale.Fit,
             colorFilter = ColorFilter.tint(cor)
         )
 
-        Spacer(modifier = Modifier.height(4.dp))
+        Spacer(modifier = Modifier.height(3.dp))
 
         Text(
             text = texto,
             color = cor,
-            fontSize = 11.sp,
+            fontSize = 10.5.sp,
             fontWeight = if (selecionado) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

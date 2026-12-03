@@ -4,8 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -39,6 +39,7 @@ fun ReceitaMiniCard(
 
     Column(
         modifier = modifier
+            .height(190.dp)
             .clip(RoundedCornerShape(20.dp))
             .clickable { onClick(receitaId) }
             .background(Color.White)
@@ -53,14 +54,18 @@ fun ReceitaMiniCard(
             AsyncImage(
                 model = imagemUrl,
                 contentDescription = titulo,
-                modifier = Modifier.fillMaxWidth().height(115.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(115.dp),
                 contentScale = ContentScale.Crop
             )
         } else {
             Image(
                 painter = painterResource(imagem),
                 contentDescription = titulo,
-                modifier = Modifier.fillMaxWidth().height(115.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(115.dp),
                 contentScale = ContentScale.Crop
             )
         }
@@ -68,25 +73,25 @@ fun ReceitaMiniCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp)
+                .height(75.dp)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
 
             Text(
                 text = titulo,
                 color = MarromMini,
-                fontSize = 16.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 2,
-                lineHeight = 20.sp,
+                lineHeight = 18.sp,
                 overflow = TextOverflow.Ellipsis
             )
-
-            Spacer(modifier = Modifier.height(3.dp))
 
             Text(
                 text = tempo,
                 color = CinzaMini,
-                fontSize = 14.sp
+                fontSize = 13.sp
             )
         }
     }

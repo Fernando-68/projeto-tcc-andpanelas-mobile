@@ -135,8 +135,11 @@ object ConteudoRepository {
         val tags = buildList {
             for (i in 0 until tagsArray.length()) {
                 val item = tagsArray.opt(i)
-                val nome = if (item is JSONObject) item.string("nome_tag", "tag", "nome") else item?.toString().orEmpty()
-                if (nome.isNotBlank()) add(nome)
+                val nome = (if (item is JSONObject) item.string("nome_tag", "tag", "nome") else item?.toString().orEmpty())
+                    .trim().removePrefix("#")
+                if (nome.isNotBlank() && !nome.equals("undefined", ignoreCase = true) && !nome.equals("null", ignoreCase = true)) {
+                    add(nome)
+                }
             }
         }
         val comentarios = arrayObjects(json.optJSONArray("comentarios") ?: JSONArray()).map { item ->
@@ -427,11 +430,15 @@ object ConteudoRepository {
         }
         val fotoInformada = sugestao.string("foto").takeIf { it.startsWith("http://") || it.startsWith("https://") }
             ?: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c"
-        val tagsRecebidas = sugestao.optJSONArray("tags") ?: JSONArray()
+        val tagsRecebidas = sugestao.optJSONArray("tags") ?: sugestao.optJSONArray("tag") ?: JSONArray()
         val tags = JSONArray()
         for (i in 0 until tagsRecebidas.length()) {
-            val tag = tagsRecebidas.opt(i)?.toString()?.trim().orEmpty().removePrefix("#").take(30)
-            if (tag.isNotBlank()) tags.put(tag)
+            val item = tagsRecebidas.opt(i)
+            val tag = (if (item is JSONObject) item.string("nome_tag", "tag", "nome") else item?.toString().orEmpty())
+                .trim().removePrefix("#").take(30)
+            if (tag.isNotBlank() && !tag.equals("undefined", ignoreCase = true) && !tag.equals("null", ignoreCase = true)) {
+                tags.put(tag)
+            }
         }
         val payload = JSONObject()
             .put("titulo", sugestao.string("titulo").trim().take(50))

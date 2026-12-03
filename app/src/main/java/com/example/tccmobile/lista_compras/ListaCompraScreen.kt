@@ -114,7 +114,8 @@ fun ListaComprasScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color.White)
-                .padding(start = 15.dp, end = 15.dp, bottom = 15.dp)
+                .statusBarsPadding()
+                .padding(start = 15.dp, end = 15.dp, top = 16.dp, bottom = 15.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically

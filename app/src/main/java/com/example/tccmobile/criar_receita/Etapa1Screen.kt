@@ -63,8 +63,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -203,17 +205,18 @@ fun NovaReceitaScreen(
                 MediaPicker(
                     modifier = Modifier.weight(1f),
                     label = when { enviandoFoto -> "Enviando imagem..."; foto.isNotBlank() -> "Foto adicionada"; else -> "Toque para adicionar foto" },
-                    onClick = { seletorFoto.launch("image/*") },
-                    icon = {
-                        if (foto.isNotBlank()) AsyncImage(model = foto, contentDescription = "Foto da receita", modifier = Modifier.fillMaxSize())
-                        else Image(painter = painterResource(R.drawable.camera), contentDescription = "Adicionar foto", modifier = Modifier.size(28.dp))
-                    },
+                    mediaUrl = foto,
+                    defaultIconRes = R.drawable.camera,
+                    defaultIconDesc = "Adicionar foto",
+                    onClick = { seletorFoto.launch("image/*") }
                 )
                 MediaPicker(
                     modifier = Modifier.weight(1f),
                     label = when { enviandoVideo -> "Enviando vídeo..."; video.isNotBlank() -> "Vídeo adicionado"; else -> "Adicionar vídeo" },
-                    onClick = { seletorVideo.launch("video/*") },
-                    icon = { Image(painter = painterResource(R.drawable.icon_video), contentDescription = "Adicionar vídeo", modifier = Modifier.size(28.dp)) },
+                    mediaUrl = video,
+                    defaultIconRes = R.drawable.icon_video,
+                    defaultIconDesc = "Adicionar vídeo",
+                    onClick = { seletorVideo.launch("video/*") }
                 )
             }
 
@@ -372,31 +375,81 @@ private fun StepIndicator(currentStep: Int, totalSteps: Int) {
 private fun MediaPicker(
     modifier: Modifier,
     label: String,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit,
+    mediaUrl: String = "",
+    defaultIconRes: Int,
+    defaultIconDesc: String,
+    onClick: () -> Unit
 ) {
     val dashColor = BorderLight
-    Column(
+    Box(
         modifier = modifier
             .height(122.dp)
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .drawBehind {
-                drawRoundRect(
-                    color = dashColor,
-                    cornerRadius = CornerRadius(16.dp.toPx()),
-                    style = Stroke(
-                        width = 2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f)),
-                    ),
-                )
+                if (mediaUrl.isBlank()) {
+                    drawRoundRect(
+                        color = dashColor,
+                        cornerRadius = CornerRadius(16.dp.toPx()),
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f)),
+                        ),
+                    )
+                }
             },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.size(32.dp)) { icon() }
-        Spacer(Modifier.height(8.dp))
-        Text(label, color = Hint, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        if (mediaUrl.isNotBlank()) {
+            AsyncImage(
+                model = mediaUrl,
+                contentDescription = label,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Image(
+                        painter = painterResource(defaultIconRes),
+                        contentDescription = label,
+                        modifier = Modifier.size(24.dp),
+                        colorFilter = ColorFilter.tint(Color.White)
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = label,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Image(
+                    painter = painterResource(defaultIconRes),
+                    contentDescription = defaultIconDesc,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = label,
+                    color = Hint,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
     }
 }
 

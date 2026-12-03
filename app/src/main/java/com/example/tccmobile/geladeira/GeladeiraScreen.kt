@@ -1,6 +1,7 @@
 
 package com.example.tccmobile.geladeira
 
+import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,6 +43,7 @@ import com.example.tccmobile.R
 import com.example.tccmobile.ui.components.BarraNavegacao
 import com.example.tccmobile.ui.components.ReceitaCard
 import com.example.tccmobile.ui.components.TelaNavegacao
+import java.text.Normalizer
 
 private val FundoGeladeira = Color(0xFFFFFCF8)
 private val MarromGeladeira = Color(0xFF38251A)
@@ -98,10 +100,10 @@ fun GeladeiraScreen(
         mutableStateOf(false)
     }
 
-    var refeicaoSelecionada by remember {
-        mutableStateOf("Almoço")
-    }
 
+    var refeicaoSelecionada by remember {
+        mutableStateOf("Café")
+    }
 
     Column(
         modifier = Modifier
@@ -369,7 +371,12 @@ fun GeladeiraScreen(
             Button(
                 onClick = {
                     scope.launch {
-                        runCatching { ConteudoRepository.receitasCompativeis(context) }
+                        runCatching {
+                            val categoriasPorReceita = carregarCategoriasDasRefeicoes(context)
+                            ConteudoRepository.receitasCompativeis(context).map { receita ->
+                                receita.copy(categorias = categoriasPorReceita[receita.id].orEmpty())
+                            }
+                        }
                             .onSuccess { receitas = it; mostrarResultados = true }
                     }
                 },
@@ -498,20 +505,9 @@ fun GeladeiraScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // RECEITAS DA REFEIÇÃO SELECIONADA
+
                 val receitasDaRefeicao = receitas.distinctBy { it.id }.filter { receita ->
-                    val categorias = receita.categorias.ifEmpty { listOf(receita.categoria) }
-                    val normalizadas = categorias.map { categoria ->
-                        java.text.Normalizer.normalize(categoria.lowercase(), java.text.Normalizer.Form.NFD)
-                            .replace("\\p{Mn}+".toRegex(), "")
-                    }
-                    val refeicao = when {
-                        normalizadas.any { it.contains("cafe da manha") } -> "Café"
-                        normalizadas.any { it.contains("almoco") } -> "Almoço"
-                        normalizadas.any { it.contains("janta") } -> "Jantar"
-                        else -> ""
-                    }
-                    refeicao == refeicaoSelecionada
+                    refeicaoDaReceita(receita.categorias) == refeicaoSelecionada
                 }
 
                 if (receitasDaRefeicao.isNotEmpty()) {
@@ -761,3 +757,30 @@ private fun CartaoReceitaGeladeira(
         }
     }
 }
+
+private val CategoriasPorRefeicao = listOf(
+    "Café da manhã" to "Café",
+    "Almoço" to "Almoço",
+    "Jantar" to "Jantar",
+    "Salada" to "Almoço",
+    "Salgados" to "Almoço",
+    "Sopa" to "Jantar",
+    "Pães" to "Café",
+    "Lanche" to "Café",
+    "Bolos e tortas" to "Café"
+)
+
+private suspend fun carregarCategoriasDasRefeicoes(context: Context): Map<Long, List<String>> {
+    val mapa = mutableMapOf<Long, MutableList<String>>()
+    ConteudoRepository.carregarCategoriasReceita(context)
+        .filter { categoria -> CategoriasPorRefeicao.any { it.first.equals(categoria.nome, ignoreCase = true) } }
+        .forEach { categoria ->
+            runCatching { ConteudoRepository.buscarReceitasPorCategoria(context, categoria.id) }
+                .getOrDefault(emptyList())
+                .forEach { receita -> mapa.getOrPut(receita.id) { mutableListOf() }.add(categoria.nome) }
+        }
+    return mapa
+}
+
+private fun refeicaoDaReceita(categorias: List<String>): String? =
+    CategoriasPorRefeicao.firstOrNull { (categoria, _) -> categorias.any { it.equals(categoria, ignoreCase = true) } }?.second
