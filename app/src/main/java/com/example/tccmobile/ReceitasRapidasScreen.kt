@@ -21,8 +21,12 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,10 +35,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.tccmobile.data.ConteudoRepository
 import com.example.tccmobile.ui.components.ReceitaMiniCard
 import com.example.tccmobile.ui.theme.PlayfairDisplay
-import com.example.tccmobile.viewmodel.ReceitasRapidasViewModel
 
 private val FundoRapidas = Color(0xFFFFFCF8)
 private val MarromRapidas = Color(0xFF38251A)
@@ -44,11 +47,14 @@ private val VerdeRapidas = Color(0xFF72C5A8)
 @Composable
 fun ReceitasRapidasScreen(
     onVoltar: () -> Unit,
-    onAbrirReceita: (Long) -> Unit,
-    viewModel: ReceitasRapidasViewModel = viewModel()
+    onAbrirReceita: (Long) -> Unit
 ) {
+    val context = LocalContext.current
+    var receitas by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
 
-    val receitas by viewModel.receitas.collectAsState()
+    LaunchedEffect(Unit) {
+        runCatching { receitas = ConteudoRepository.listarReceitas(context) }
+    }
 
     Column(
         modifier = Modifier
@@ -106,7 +112,8 @@ fun ReceitasRapidasScreen(
                 ReceitaMiniCard(
                     modifier = Modifier.fillMaxWidth(),
                     receitaId = receita.id,
-                    imagem = receita.imagem,
+                    imagem = R.drawable.frango_ao_limao,
+                    imagemUrl = receita.foto,
                     titulo = receita.titulo,
                     tempo = receita.tempo,
                     onClick = onAbrirReceita

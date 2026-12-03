@@ -41,13 +41,16 @@ private val BordaCard = Color(0xFFEDE2D0)
 fun ReceitaCard(
     receitaId: Long,
     imagem: Int,
+    imagemUrl: String = "",
     titulo: String,
     categoria: String,
     tempo: String,
     dificuldade: String,
     autorNome: String,
     autorFoto: String,
-    onClick: (Long) -> Unit
+    autorId: Long = 0L,
+    onClick: (Long) -> Unit,
+    onAutorClick: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -69,12 +72,21 @@ fun ReceitaCard(
                 .height(230.dp)
         ) {
 
-            Image(
-                painter = painterResource(imagem),
-                contentDescription = titulo,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+            if (imagemUrl.isNotBlank()) {
+                AsyncImage(
+                    model = imagemUrl,
+                    contentDescription = titulo,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Image(
+                    painter = painterResource(imagem),
+                    contentDescription = titulo,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            }
 
             Box(
                 modifier = Modifier
@@ -95,7 +107,8 @@ fun ReceitaCard(
             Row(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(12.dp),
+                    .padding(12.dp)
+                    .clickable { onAutorClick() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {

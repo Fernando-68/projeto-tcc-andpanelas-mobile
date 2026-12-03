@@ -26,6 +26,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +36,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalContext
+import com.example.tccmobile.data.ConteudoRepository
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -78,19 +84,24 @@ private data class IngredienteForm(
 fun NovaReceitaIngredientesScreen(
     onClose: () -> Unit = {},
     onBack: () -> Unit = {},
-    onNext: () -> Unit = {},
+    onNext: (List<IngredienteReceitaForm>) -> Unit = {},
 ) {
-    val ingredientes = remember {
-        mutableStateListOf(
-            IngredienteForm(id = 1, nome = "Farinha de trigo", unidade = "xícaras", quantidade = "3"),
-            IngredienteForm(id = 2, nome = "Açúcar", unidade = "xícaras", quantidade = "2"),
-        )
+    val ingredientes = remember { mutableStateListOf<IngredienteForm>() }
+    var nextId by remember { mutableIntStateOf(1) }
+    val context = LocalContext.current
+    var unidades by remember { mutableStateOf(emptyList<String>()) }
+
+    LaunchedEffect(Unit) {
+        runCatching { unidades = ConteudoRepository.carregarUnidades(context).map { it.nome } }
     }
-    var nextId by remember { mutableIntStateOf(3) }
+    fun avancar() {
+        val preenchidos = ingredientes.filter { it.nome.isNotBlank() && it.unidade.isNotBlank() && it.quantidade.isNotBlank() }
+        if (preenchidos.isNotEmpty()) onNext(preenchidos.map { IngredienteReceitaForm(it.nome.trim(), it.unidade.trim(), it.quantidade.trim()) })
+    }
 
     Scaffold(
         containerColor = Background,
-        topBar = { TopBar(onClose = onClose, onNext = onNext) },
+        topBar = { TopBar(onClose = onClose, onNext = ::avancar) },
         bottomBar = { BottomBar() },
     ) { padding ->
         Column(
@@ -123,6 +134,7 @@ fun NovaReceitaIngredientesScreen(
                                 if (index >= 0) ingredientes[index] = updated
                             },
                             onRemove = { ingredientes.removeAll { it.id == item.id } },
+                            unidades = unidades
                         )
                     }
                 }
@@ -157,7 +169,7 @@ fun NovaReceitaIngredientesScreen(
                     Text("Voltar", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Button(
-                    onClick = onNext,
+                    onClick = ::avancar,
                     modifier = Modifier
                         .weight(1f)
                         .height(54.dp),
@@ -183,6 +195,7 @@ private fun IngredienteRow(
     item: IngredienteForm,
     onChange: (IngredienteForm) -> Unit,
     onRemove: () -> Unit,
+    unidades: List<String>
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -194,11 +207,11 @@ private fun IngredienteRow(
             modifier = Modifier.weight(1.5f),
             placeholder = "Ingrediente",
         )
-        CompactField(
+        UnidadeField(
             value = item.unidade,
-            onValueChange = { onChange(item.copy(unidade = it)) },
-            modifier = Modifier.weight(1f),
-            placeholder = "Unidade",
+            options = unidades,
+            onSelected = { onChange(item.copy(unidade = it)) },
+            modifier = Modifier.weight(1f)
         )
         CompactField(
             value = item.quantidade,
@@ -215,6 +228,37 @@ private fun IngredienteRow(
         ) {
             Box(Modifier.size(24.dp)) {
                 // TODO: ícone de lixeira
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnidadeField(
+    value: String,
+    options: List<String>,
+    onSelected: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Surface(
+            onClick = { expanded = true },
+            shape = RoundedCornerShape(14.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, Border),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        ) {
+            Box(modifier = Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.CenterStart) {
+                Text(value.ifBlank { "Unidade" }, color = if (value.isBlank()) Hint else Brown, fontSize = 14.sp, maxLines = 1)
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { unidade ->
+                DropdownMenuItem(text = { Text(unidade) }, onClick = {
+                    onSelected(unidade)
+                    expanded = false
+                })
             }
         }
     }

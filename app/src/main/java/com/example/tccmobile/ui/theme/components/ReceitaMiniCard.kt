@@ -24,12 +24,14 @@ import androidx.compose.ui.unit.sp
 import com.example.tccmobile.ui.theme.BordaMini
 import com.example.tccmobile.ui.theme.CinzaMini
 import com.example.tccmobile.ui.theme.MarromMini
+import coil3.compose.AsyncImage
 
 @Composable
 fun ReceitaMiniCard(
     modifier: Modifier = Modifier,
     receitaId: Long,
     imagem: Int,
+    imagemUrl: String = "",
     titulo: String,
     tempo: String,
     onClick: (Long) -> Unit
@@ -47,14 +49,21 @@ fun ReceitaMiniCard(
             )
     ) {
 
-        Image(
-            painter = painterResource(imagem),
-            contentDescription = titulo,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(115.dp),
-            contentScale = ContentScale.Crop
-        )
+        if (imagemUrl.isNotBlank()) {
+            AsyncImage(
+                model = imagemUrl,
+                contentDescription = titulo,
+                modifier = Modifier.fillMaxWidth().height(115.dp),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Image(
+                painter = painterResource(imagem),
+                contentDescription = titulo,
+                modifier = Modifier.fillMaxWidth().height(115.dp),
+                contentScale = ContentScale.Crop
+            )
+        }
 
         Column(
             modifier = Modifier

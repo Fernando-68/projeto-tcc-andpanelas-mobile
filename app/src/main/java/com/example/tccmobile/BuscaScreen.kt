@@ -27,6 +27,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +48,9 @@ import androidx.compose.ui.window.Dialog
 import com.example.tccmobile.home.NavegacaoInferiorHome
 import com.example.tccmobile.ui.components.BarraNavegacao
 import com.example.tccmobile.ui.components.TelaNavegacao
+import com.example.tccmobile.data.ConteudoRepository
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 private val FundoBusca = Color(0xFFFFFCF8)
 private val MarromBusca = Color(0xFF38251A)
@@ -53,73 +59,13 @@ private val VerdeBusca = Color(0xFF72C5A8)
 private val BordaBusca = Color(0xFFEDE2D0)
 
 private data class PessoaBusca(
+    val id: Long,
     val nome: String,
     val usuario: String,
+    val foto: String,
     val iniciais: String,
-    val cor: Color
-)
-
-private val pessoasDisponiveis = listOf(
-    PessoaBusca(
-        nome = "Ana Beatriz",
-        usuario = "anabeatriz",
-        iniciais = "AB",
-        cor = Color(0xFF82CDBB)
-    ),
-    PessoaBusca(
-        nome = "Carlos Eduardo",
-        usuario = "cadu.cozinha",
-        iniciais = "CE",
-        cor = Color(0xFF6D1D32)
-    ),
-    PessoaBusca(
-        nome = "Mariana Lopes",
-        usuario = "marilopes",
-        iniciais = "ML",
-        cor = Color(0xFF925B2E)
-    ),
-    PessoaBusca(
-        nome = "Rafael Souza",
-        usuario = "rafa.souza",
-        iniciais = "RS",
-        cor = Color(0xFF6D1D32)
-    ),
-    PessoaBusca(
-        nome = "Juliana Martins",
-        usuario = "ju.martins",
-        iniciais = "JM",
-        cor = Color(0xFFB779A8)
-    ),
-    PessoaBusca(
-        nome = "Pedro Henrique",
-        usuario = "pedro.cozinha",
-        iniciais = "PH",
-        cor = Color(0xFF547C9D)
-    ),
-    PessoaBusca(
-        nome = "Camila Oliveira",
-        usuario = "camilaoliveira",
-        iniciais = "CO",
-        cor = Color(0xFFD28A55)
-    ),
-    PessoaBusca(
-        nome = "Lucas Ferreira",
-        usuario = "lucasferreira",
-        iniciais = "LF",
-        cor = Color(0xFF648B69)
-    ),
-    PessoaBusca(
-        nome = "Beatriz Costa",
-        usuario = "bia.nacozinha",
-        iniciais = "BC",
-        cor = Color(0xFFAA806A)
-    ),
-    PessoaBusca(
-        nome = "Gabriel Almeida",
-        usuario = "gabrielalmeida",
-        iniciais = "GA",
-        cor = Color(0xFF7770A5)
-    )
+    val cor: Color,
+    val seguindo: Boolean
 )
 
 private data class IngredienteBuscaSelecionado(
@@ -128,87 +74,14 @@ private data class IngredienteBuscaSelecionado(
 )
 
 private data class ComunidadeBusca(
+    val id: Long,
     val nome: String,
     val descricao: String,
     val membros: String,
-    val emoji: String,
+    val foto: String,
     val cor: Color,
-    val categoria: String
-)
-
-private val comunidadesDisponiveis = listOf(
-
-    ComunidadeBusca(
-        nome = "Confeitaria para Todos",
-        descricao = "Compartilhe receitas, técnicas e dicas de confeitaria.",
-        membros = "2.450",
-        emoji = "🍰",
-        cor = Color(0xFFFFE7D9),
-        categoria = "Confeitaria"
-    ),
-
-    ComunidadeBusca(
-        nome = "Vida Saudável",
-        descricao = "Receitas equilibradas e alimentação saudável.",
-        membros = "1.820",
-        emoji = "🥗",
-        cor = Color(0xFFE2EEE7),
-        categoria = "Saudável"
-    ),
-
-    ComunidadeBusca(
-        nome = "Amantes do Churrasco",
-        descricao = "Cortes, temperos e técnicas para um bom churrasco.",
-        membros = "3.120",
-        emoji = "🔥",
-        cor = Color(0xFFFFE0D5),
-        categoria = "Churrasco"
-    ),
-
-    ComunidadeBusca(
-        nome = "Mundo das Massas",
-        descricao = "Massas artesanais, molhos e receitas italianas.",
-        membros = "1.540",
-        emoji = "🍝",
-        cor = Color(0xFFFFF0D5),
-        categoria = "Massas"
-    ),
-
-    ComunidadeBusca(
-        nome = "Comida Caseira",
-        descricao = "O sabor e o carinho das receitas de família.",
-        membros = "4.300",
-        emoji = "🍲",
-        cor = Color(0xFFE8E3F5),
-        categoria = "Caseira"
-    ),
-
-    ComunidadeBusca(
-        nome = "Receitas Econômicas",
-        descricao = "Ideias deliciosas gastando pouco.",
-        membros = "2.760",
-        emoji = "🥘",
-        cor = Color(0xFFE0F2EC),
-        categoria = "Econômica"
-    ),
-
-    ComunidadeBusca(
-        nome = "Doces e Sobremesas",
-        descricao = "Bolos, tortas, doces e sobremesas especiais.",
-        membros = "1.980",
-        emoji = "🧁",
-        cor = Color(0xFFF4E7EF),
-        categoria = "Confeitaria"
-    ),
-
-    ComunidadeBusca(
-        nome = "Cozinha Vegana",
-        descricao = "Descubra o universo da culinária vegetal.",
-        membros = "1.250",
-        emoji = "🌱",
-        cor = Color(0xFFE2EEE7),
-        categoria = "Vegana"
-    )
+    val categoria: String,
+    val participando: Boolean
 )
 
 @Composable
@@ -217,7 +90,10 @@ fun BuscaScreen(
     onAbrirInicio: () -> Unit,
     onAbrirComunidades: () -> Unit,
     onAbrirGeladeira: () -> Unit,
-    onAbrirChefinho: () -> Unit
+    onAbrirChefinho: () -> Unit,
+    onAbrirPerfil: (Long) -> Unit = {},
+    onAbrirComunidade: (Long) -> Unit = {},
+    onCriarReceita: () -> Unit = {}
 ) {
 
     var categoriaSelecionada by remember {
@@ -228,27 +104,49 @@ fun BuscaScreen(
         mutableStateOf("")
     }
 
-    var pessoasSeguidas by remember {
-        mutableStateOf(setOf("anabeatriz", "rafa.souza"))
-    }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pessoas by remember { mutableStateOf(emptyList<PessoaBusca>()) }
+    var receitas by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
+    var comunidades by remember { mutableStateOf(emptyList<ComunidadeBusca>()) }
+    var receitasIngredientes by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
+    var quantidadeIngrediente by remember { mutableStateOf("1") }
+    var meusIngredientes by remember { mutableStateOf(emptyList<IngredienteBuscaSelecionado>()) }
+    var mostrarSugestoesIngredientes by remember { mutableStateOf(false) }
 
-    var quantidadeIngrediente by remember {
-        mutableStateOf("1")
-    }
-
-    var meusIngredientes by remember {
-        mutableStateOf(
-            listOf(
-                IngredienteBuscaSelecionado(
-                    nome = "queijo",
-                    quantidade = "1"
-                )
-            )
-        )
-    }
-
-    var mostrarSugestoesIngredientes by remember {
-        mutableStateOf(false)
+    LaunchedEffect(categoriaSelecionada, textoPesquisa) {
+        runCatching {
+            when (categoriaSelecionada) {
+                "Pessoas" -> {
+                    pessoas = ConteudoRepository.buscarUsuarios(context, textoPesquisa).map { usuario ->
+                        PessoaBusca(
+                            id = usuario.id,
+                            nome = usuario.nome,
+                            usuario = usuario.username,
+                            foto = usuario.foto,
+                            iniciais = usuario.nome.split(" ").filter(String::isNotBlank).take(2).joinToString("") { it.first().uppercase() }.ifBlank { "U" },
+                            cor = Color(0xFF82CDBB),
+                            seguindo = usuario.segue
+                        )
+                    }
+                }
+                "Receitas" -> receitas = if (textoPesquisa.isBlank()) ConteudoRepository.listarReceitas(context) else ConteudoRepository.buscarReceitas(context, textoPesquisa)
+                "Comunidades" -> {
+                    comunidades = ConteudoRepository.listarComunidades(context).map { comunidade ->
+                        ComunidadeBusca(
+                            id = comunidade.id,
+                            nome = comunidade.nome,
+                            descricao = comunidade.descricao,
+                            membros = comunidade.membros.toString(),
+                            foto = comunidade.foto,
+                            cor = Color(0xFFE2EEE7),
+                            categoria = comunidade.categoria,
+                            participando = comunidade.participando
+                        )
+                    }
+                }
+            }
+        }
     }
 
     Column(
@@ -417,15 +315,16 @@ fun BuscaScreen(
 
                     PessoasBusca(
                         textoPesquisa = textoPesquisa,
-                        pessoasSeguidas = pessoasSeguidas,
+                        pessoas = pessoas,
+                        onAbrirPerfil = onAbrirPerfil,
                         onAlternarSeguir = { usuario ->
-
-                            pessoasSeguidas =
-                                if (usuario in pessoasSeguidas) {
-                                    pessoasSeguidas - usuario
-                                } else {
-                                    pessoasSeguidas + usuario
-                                }
+                            val pessoa = pessoas.firstOrNull { it.id == usuario } ?: return@PessoasBusca
+                            scope.launch {
+                                runCatching { ConteudoRepository.alternarSeguir(context, pessoa.id, pessoa.seguindo) }
+                                    .onSuccess {
+                                        pessoas = pessoas.map { if (it.id == pessoa.id) it.copy(seguindo = !it.seguindo) else it }
+                                    }
+                            }
                         }
                     )
                 }
@@ -434,12 +333,10 @@ fun BuscaScreen(
 
                     ReceitasBusca(
                         textoPesquisa = textoPesquisa,
-                        onPesquisaChange = {
-                            textoPesquisa = it
-                        },
-                        onAbrirDetalheReceita = {
-                            onAbrirDetalheReceita(1L)
-                        }
+                        receitas = receitas,
+                        onPesquisaChange = { textoPesquisa = it },
+                        onAbrirDetalheReceita = onAbrirDetalheReceita,
+                        onAbrirPerfil = onAbrirPerfil
                     )
                 }
 
@@ -487,15 +384,38 @@ fun BuscaScreen(
                         },
                         onBuscarReceitas = {
                             mostrarSugestoesIngredientes = true
+                            scope.launch {
+                                runCatching {
+                                    receitasIngredientes = ConteudoRepository.buscarReceitasPorIngredientes(context, meusIngredientes.map { it.nome })
+                                }
+                            }
                         },
                         mostrarSugestoes = mostrarSugestoesIngredientes
                     )
+                    if (mostrarSugestoesIngredientes) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                            receitasIngredientes.forEach { receita ->
+                                CartaoResultadoReceitaBusca(receita = receita, onClick = { onAbrirDetalheReceita(receita.id) }, onAbrirPerfil = onAbrirPerfil)
+                                Spacer(modifier = Modifier.height(12.dp))
+                            }
+                        }
+                    }
                 }
 
                 "Comunidades" -> {
 
                     ComunidadesBusca(
-                        textoPesquisa = textoPesquisa
+                        textoPesquisa = textoPesquisa,
+                        comunidades = comunidades,
+                        onAbrirComunidade = onAbrirComunidade,
+                        onAlternarParticipacao = { comunidade ->
+                            scope.launch {
+                                runCatching { ConteudoRepository.alternarParticipacaoComunidade(context, comunidade.id, comunidade.participando) }
+                                    .onSuccess {
+                                        comunidades = comunidades.map { if (it.id == comunidade.id) it.copy(participando = !it.participando) else it }
+                                    }
+                            }
+                        }
                     )
                 }
             }
@@ -511,7 +431,8 @@ fun BuscaScreen(
             onBuscarClick = {},
             onComunidadesClick = onAbrirComunidades,
             onGeladeiraClick = onAbrirGeladeira,
-            onChefinhoClick = onAbrirChefinho
+            onChefinhoClick = onAbrirChefinho,
+            onCriarClick = onCriarReceita
         )
     }
 }
@@ -520,32 +441,16 @@ fun BuscaScreen(
 @Composable
 private fun ReceitasBusca(
     textoPesquisa: String,
+    receitas: List<ConteudoRepository.Receita>,
     onPesquisaChange: (String) -> Unit,
-    onAbrirDetalheReceita: () -> Unit
+    onAbrirDetalheReceita: (Long) -> Unit,
+    onAbrirPerfil: (Long) -> Unit
 ) {
     if (textoPesquisa.isBlank()) {
-        ConteudoExplorarReceitasBusca(
-            textoPesquisa = textoPesquisa,
-            onPesquisaChange = onPesquisaChange
-        )
-        return
+        ConteudoExplorarReceitasBusca(textoPesquisa = textoPesquisa, onPesquisaChange = onPesquisaChange)
     }
 
-    val textoNormalizado = textoPesquisa.trim().lowercase()
-
-    val termosReceita = listOf(
-        "frango ao limão siciliano",
-        "frango",
-        "limão",
-        "siciliano",
-        "almoço",
-        "ana costa"
-    )
-
-    val encontrouReceita = termosReceita.any {
-        it.contains(textoNormalizado) ||
-                textoNormalizado.contains(it)
-    }
+    val encontrouReceita = receitas.isNotEmpty()
 
     var ordenarPor by remember {
         mutableStateOf("Tempo")
@@ -565,7 +470,13 @@ private fun ReceitasBusca(
             .padding(horizontal = 4.dp)
     ) {
 
-        if (encontrouReceita) {
+        if (textoPesquisa.isBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            receitas.forEach { receita ->
+                CartaoResultadoReceitaBusca(receita = receita, onClick = { onAbrirDetalheReceita(receita.id) }, onAbrirPerfil = onAbrirPerfil)
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+        } else if (encontrouReceita) {
 
             Row(
                 modifier = Modifier
@@ -575,7 +486,7 @@ private fun ReceitasBusca(
             ) {
 
                 Text(
-                    text = "1 resultado encontrado",
+                    text = "${receitas.size} ${if (receitas.size == 1) "resultado encontrado" else "resultados encontrados"}",
                     color = CinzaBusca,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
@@ -613,20 +524,18 @@ private fun ReceitasBusca(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            CartaoResultadoReceitaBusca(
-                onClick = onAbrirDetalheReceita
-            )
+            receitas.forEach { receita ->
+                CartaoResultadoReceitaBusca(
+                    receita = receita,
+                    onClick = { onAbrirDetalheReceita(receita.id) },
+                    onAbrirPerfil = onAbrirPerfil
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
-        } else {
-
-            CartaoNenhumResultadoBusca(
-                onVoltar = {
-                    onPesquisaChange("")
-                }
-            )
-
+        } else if (textoPesquisa.isNotBlank()) {
+            CartaoNenhumResultadoBusca(onVoltar = { onPesquisaChange("") })
             Spacer(modifier = Modifier.height(14.dp))
-
             DicaChefinhoCompactaBusca()
         }
 
@@ -1005,150 +914,53 @@ private fun CategoriaReceitaBusca(
 @Composable
 private fun PessoasBusca(
     textoPesquisa: String,
-    pessoasSeguidas: Set<String>,
-    onAlternarSeguir: (String) -> Unit
+    pessoas: List<PessoaBusca>,
+    onAbrirPerfil: (Long) -> Unit,
+    onAlternarSeguir: (Long) -> Unit
 ) {
-
-    val pessoasFiltradas = pessoasDisponiveis.filter { pessoa ->
-
-        pessoa.nome.contains(textoPesquisa, ignoreCase = true) ||
-                pessoa.usuario.contains(textoPesquisa, ignoreCase = true)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-    ) {
-
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         Text(
-            text = if (textoPesquisa.isEmpty())
-                "Sugestões para você"
-            else
-                "Resultados da pesquisa",
+            text = if (textoPesquisa.isEmpty()) "Sugestões para você" else "Resultados da pesquisa",
             color = MarromBusca,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold
         )
-
         Spacer(modifier = Modifier.height(18.dp))
-
-        if (pessoasFiltradas.isEmpty()) {
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 35.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Nenhuma pessoa encontrada.",
-                    color = CinzaBusca,
-                    fontSize = 14.sp
-                )
+        if (pessoas.isEmpty()) {
+            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 35.dp), contentAlignment = Alignment.Center) {
+                Text("Nenhuma pessoa encontrada.", color = CinzaBusca, fontSize = 14.sp)
             }
-
         } else {
-
-            pessoasFiltradas.forEach { pessoa ->
-
-                PessoaBuscaItem(
-                    pessoa = pessoa,
-                    seguindo = pessoa.usuario in pessoasSeguidas,
-                    onClick = {
-                        onAlternarSeguir(pessoa.usuario)
+            pessoas.forEach { pessoa ->
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier.size(52.dp).clip(CircleShape).background(pessoa.cor).clickable { onAbrirPerfil(pessoa.id) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (pessoa.foto.isNotBlank()) {
+                            AsyncImage(model = pessoa.foto, contentDescription = pessoa.nome, modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+                        } else {
+                            Text(pessoa.iniciais, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                )
-
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f).clickable { onAbrirPerfil(pessoa.id) }) {
+                        Text(pessoa.nome, color = MarromBusca, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text("@${pessoa.usuario}", color = CinzaBusca, fontSize = 12.sp)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier.width(112.dp).height(38.dp).clip(RoundedCornerShape(9.dp))
+                            .background(if (pessoa.seguindo) Color(0xFFF4EEE6) else VerdeBusca)
+                            .clickable { onAlternarSeguir(pessoa.id) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(if (pessoa.seguindo) "Seguindo" else "Seguir", color = if (pessoa.seguindo) MarromBusca else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
                 Spacer(modifier = Modifier.height(18.dp))
             }
-        }
-    }
-}
-
-@Composable
-private fun PessoaBuscaItem(
-    pessoa: PessoaBusca,
-    seguindo: Boolean,
-    onClick: () -> Unit
-) {
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-
-        // FOTO DE PERFIL
-
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .background(pessoa.cor, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-
-            Text(
-                text = pessoa.iniciais,
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        // NOME E USUÁRIO
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-
-            Text(
-                text = pessoa.nome,
-                color = MarromBusca,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            Spacer(modifier = Modifier.height(3.dp))
-
-            Text(
-                text = "@${pessoa.usuario}",
-                color = CinzaBusca,
-                fontSize = 12.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        // BOTÃO SEGUIR
-
-        Box(
-            modifier = Modifier
-                .width(112.dp)
-                .height(38.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(
-                    if (seguindo)
-                        Color(0xFFF4EEE6)
-                    else
-                        VerdeBusca
-                )
-                .clickable { onClick() },
-            contentAlignment = Alignment.Center
-        ) {
-
-            Text(
-                text = if (seguindo) "Seguindo" else "Seguir",
-                color = if (seguindo)
-                    MarromBusca
-                else
-                    Color.White,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold
-            )
         }
     }
 }
@@ -1614,269 +1426,75 @@ private fun ChipMeuIngredienteBusca(
 
 @Composable
 private fun ComunidadesBusca(
-    textoPesquisa: String
+    textoPesquisa: String,
+    comunidades: List<ComunidadeBusca>,
+    onAbrirComunidade: (Long) -> Unit,
+    onAlternarParticipacao: (ComunidadeBusca) -> Unit
 ) {
-
-    var comunidadesParticipando by remember {
-        mutableStateOf(
-            setOf("Confeitaria para Todos", "Comida Caseira")
-        )
+    val filtradas = comunidades.filter {
+        it.nome.contains(textoPesquisa, true) || it.descricao.contains(textoPesquisa, true) || it.categoria.contains(textoPesquisa, true)
     }
-
-    val comunidadesFiltradas = comunidadesDisponiveis.filter {
-        it.nome.contains(textoPesquisa, ignoreCase = true) ||
-                it.descricao.contains(textoPesquisa, ignoreCase = true) ||
-                it.categoria.contains(textoPesquisa, ignoreCase = true)
-    }
-
-    val minhasComunidades = comunidadesDisponiveis.filter {
-        it.nome in comunidadesParticipando
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-    ) {
-
-        // EM DESTAQUE
-
-        Text(
-            text = "Em destaque",
-            color = MarromBusca,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-
+    val destaque = filtradas.firstOrNull()
+    val minhas = filtradas.filter { it.participando }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+        Text("Em destaque", color = MarromBusca, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(12.dp))
-
-        val destaque = comunidadesDisponiveis.first()
-
-        CartaoComunidadeBusca(
-            comunidade = destaque,
-            participando = destaque.nome in comunidadesParticipando,
-            destaque = true,
-            onClick = {
-                comunidadesParticipando =
-                    if (destaque.nome in comunidadesParticipando) {
-                        comunidadesParticipando - destaque.nome
-                    } else {
-                        comunidadesParticipando + destaque.nome
-                    }
-            }
-        )
-
+        destaque?.let {
+            CartaoComunidadeBusca(it, it.participando, true, onClick = { onAbrirComunidade(it.id) }, onParticipar = { onAlternarParticipacao(it) })
+        } ?: Text("Nenhuma comunidade encontrada.", color = CinzaBusca, fontSize = 13.sp)
         Spacer(modifier = Modifier.height(24.dp))
-
-        // EXPLORAR COMUNIDADES
-
-        Text(
-            text = if (textoPesquisa.isBlank())
-                "Explorar comunidades"
-            else
-                "Resultados da pesquisa",
-            color = MarromBusca,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-
+        Text(if (textoPesquisa.isBlank()) "Explorar comunidades" else "Resultados da pesquisa", color = MarromBusca, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(12.dp))
-
-        if (comunidadesFiltradas.isEmpty()) {
-
-            Text(
-                text = "Nenhuma comunidade encontrada.",
-                color = CinzaBusca,
-                fontSize = 13.sp
-            )
-
-        } else {
-
-            comunidadesFiltradas
-                .filter { it.nome != destaque.nome }
-                .forEach { comunidade ->
-
-                    CartaoComunidadeBusca(
-                        comunidade = comunidade,
-                        participando = comunidade.nome in comunidadesParticipando,
-                        destaque = false,
-                        onClick = {
-                            comunidadesParticipando =
-                                if (comunidade.nome in comunidadesParticipando) {
-                                    comunidadesParticipando - comunidade.nome
-                                } else {
-                                    comunidadesParticipando + comunidade.nome
-                                }
-                        }
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
+        filtradas.filterNot { it.id == destaque?.id || it.participando }.forEach { comunidade ->
+            CartaoComunidadeBusca(comunidade, false, false, onClick = { onAbrirComunidade(comunidade.id) }, onParticipar = { onAlternarParticipacao(comunidade) })
+            Spacer(modifier = Modifier.height(12.dp))
         }
-
         Spacer(modifier = Modifier.height(20.dp))
-
-        // MINHAS COMUNIDADES
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Minhas comunidades",
-                color = MarromBusca,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Minhas comunidades", color = MarromBusca, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.width(8.dp))
-
-            Text(
-                text = "(${minhasComunidades.size})",
-                color = CinzaBusca,
-                fontSize = 13.sp
-            )
+            Text("(${minhas.size})", color = CinzaBusca, fontSize = 13.sp)
         }
-
         Spacer(modifier = Modifier.height(12.dp))
-
-        if (minhasComunidades.isEmpty()) {
-
-            Text(
-                text = "Você ainda não participa de nenhuma comunidade.",
-                color = CinzaBusca,
-                fontSize = 13.sp
-            )
-
-        } else {
-
-            minhasComunidades.forEach { comunidade ->
-
-                CartaoComunidadeBusca(
-                    comunidade = comunidade,
-                    participando = true,
-                    destaque = false,
-                    onClick = {
-                        comunidadesParticipando =
-                            comunidadesParticipando - comunidade.nome
-                    }
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-            }
+        if (minhas.isEmpty()) Text("Você ainda não participa de nenhuma comunidade.", color = CinzaBusca, fontSize = 13.sp)
+        minhas.forEach { comunidade ->
+            CartaoComunidadeBusca(comunidade, true, false, onClick = { onAbrirComunidade(comunidade.id) }, onParticipar = { onAlternarParticipacao(comunidade) })
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }
-
 
 @Composable
 private fun CartaoComunidadeBusca(
     comunidade: ComunidadeBusca,
     participando: Boolean,
     destaque: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onParticipar: () -> Unit
 ) {
-
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(15.dp))
-            .background(Color.White)
-            .border(
-                1.dp,
-                BordaBusca,
-                RoundedCornerShape(15.dp)
-            )
-            .padding(13.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(Color.White)
+            .border(1.dp, BordaBusca, RoundedCornerShape(15.dp)).clickable { onClick() }.padding(13.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-
-        Box(
-            modifier = Modifier
-                .size(if (destaque) 58.dp else 50.dp)
-                .clip(RoundedCornerShape(13.dp))
-                .background(comunidade.cor),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = comunidade.emoji,
-                fontSize = if (destaque) 28.sp else 24.sp
-            )
+        Box(modifier = Modifier.size(if (destaque) 58.dp else 50.dp).clip(RoundedCornerShape(13.dp)).background(comunidade.cor).clickable { onClick() }, contentAlignment = Alignment.Center) {
+            if (comunidade.foto.isNotBlank()) AsyncImage(model = comunidade.foto, contentDescription = comunidade.nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            else Text("🍲", fontSize = if (destaque) 28.sp else 24.sp)
         }
-
         Spacer(modifier = Modifier.width(12.dp))
-
-        Column(
-            modifier = Modifier.weight(1f)
-        ) {
-
-            Text(
-                text = comunidade.nome,
-                color = MarromBusca,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
+        Column(modifier = Modifier.weight(1f).clickable { onClick() }) {
+            Text(comunidade.nome, color = MarromBusca, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = comunidade.descricao,
-                color = CinzaBusca,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-
+            Text(comunidade.descricao, color = CinzaBusca, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(modifier = Modifier.height(5.dp))
-
-            Text(
-                text = "${comunidade.membros} membros",
-                color = Color(0xFF72A995),
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Text("${comunidade.membros} membros", color = Color(0xFF72A995), fontSize = 10.sp, fontWeight = FontWeight.Medium)
         }
-
         Spacer(modifier = Modifier.width(8.dp))
-
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(9.dp))
-                .background(
-                    if (participando)
-                        Color(0xFFF2EEE8)
-                    else
-                        VerdeBusca
-                )
-                .clickable {
-                    onClick()
-                }
-                .padding(
-                    horizontal = 11.dp,
-                    vertical = 9.dp
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-
-            Text(
-                text = if (participando)
-                    "Participando"
-                else
-                    "Participar",
-                color = if (participando)
-                    MarromBusca
-                else
-                    Color.White,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.SemiBold
-            )
+        Box(modifier = Modifier.clip(RoundedCornerShape(9.dp)).background(if (participando) Color(0xFFF2EEE8) else VerdeBusca).clickable { onParticipar() }.padding(horizontal = 11.dp, vertical = 9.dp), contentAlignment = Alignment.Center) {
+            Text(if (participando) "Participando" else "Participar", color = if (participando) MarromBusca else Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
-
 
 @Composable
 private fun CartaoDicaChefinhoBusca(
@@ -1989,7 +1607,9 @@ private fun CartaoDicaChefinhoBusca(
 
 @Composable
 private fun CartaoResultadoReceitaBusca(
-    onClick: () -> Unit
+    receita: ConteudoRepository.Receita,
+    onClick: () -> Unit,
+    onAbrirPerfil: (Long) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -2013,14 +1633,11 @@ private fun CartaoResultadoReceitaBusca(
                 .height(150.dp)
         ) {
 
-            Image(
-                painter = painterResource(
-                    R.drawable.frango_ao_limao_siciliano
-                ),
-                contentDescription = "Frango ao Limão Siciliano",
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+            if (receita.foto.isNotBlank()) {
+                AsyncImage(model = receita.foto, contentDescription = receita.titulo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Image(painter = painterResource(R.drawable.frango_ao_limao_siciliano), contentDescription = receita.titulo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
 
             Box(
                 modifier = Modifier
@@ -2034,7 +1651,7 @@ private fun CartaoResultadoReceitaBusca(
                     )
             ) {
                 Text(
-                    text = "83% compatível",
+                    text = if (receita.compatibilidade > 0) "${receita.compatibilidade}% compatível" else receita.categoria,
                     color = Color.White,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -2053,7 +1670,7 @@ private fun CartaoResultadoReceitaBusca(
                     )
             ) {
                 Text(
-                    text = "Fácil",
+                    text = receita.dificuldade,
                     color = Color.White,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold
@@ -2063,7 +1680,8 @@ private fun CartaoResultadoReceitaBusca(
             Row(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(10.dp),
+                    .padding(10.dp)
+                    .clickable { if (receita.usuarioId > 0L) onAbrirPerfil(receita.usuarioId) },
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
@@ -2078,18 +1696,17 @@ private fun CartaoResultadoReceitaBusca(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "AC",
-                        color = Color.White,
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (receita.usuarioFoto.isNotBlank()) {
+                        AsyncImage(model = receita.usuarioFoto, contentDescription = receita.usuarioNome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else {
+                        Text(receita.usuarioNome.split(" ").filter(String::isNotBlank).take(2).joinToString("") { it.first().uppercase() }, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(6.dp))
 
                 Text(
-                    text = "Ana Costa",
+                    text = receita.usuarioNome,
                     color = Color.White,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium
@@ -2102,7 +1719,7 @@ private fun CartaoResultadoReceitaBusca(
         ) {
 
             Text(
-                text = "Frango ao Limão Siciliano",
+                text = receita.titulo,
                 color = MarromBusca,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
@@ -2116,13 +1733,13 @@ private fun CartaoResultadoReceitaBusca(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    text = "◷ 40min",
+                    text = "◷ ${receita.tempo}",
                     color = CinzaBusca,
                     fontSize = 11.sp
                 )
 
                 Text(
-                    text = "♧ 4 porções",
+                    text = "♧ ${receita.porcoes}",
                     color = CinzaBusca,
                     fontSize = 11.sp
                 )

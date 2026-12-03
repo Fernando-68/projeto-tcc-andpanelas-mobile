@@ -39,7 +39,8 @@ internal fun DialogoListaSeguidores(
     carregando: Boolean,
     erro: String?,
     textoVazio: String,
-    onFechar: () -> Unit
+    onFechar: () -> Unit,
+    onAbrirPerfil: (Long) -> Unit = {}
 ) {
     Dialog(onDismissRequest = onFechar) {
         Column(
@@ -75,7 +76,7 @@ internal fun DialogoListaSeguidores(
                 itens.isEmpty() -> Text(text = textoVazio, color = PerfilCinza, fontSize = 14.sp)
                 else -> LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
                     items(itens, key = { it.id }) { usuario ->
-                        ItemUsuarioLista(usuario)
+                        ItemUsuarioLista(usuario, onAbrirPerfil = { onAbrirPerfil(usuario.id) })
                     }
                 }
             }
@@ -84,9 +85,9 @@ internal fun DialogoListaSeguidores(
 }
 
 @Composable
-private fun ItemUsuarioLista(usuario: UsuarioLista) {
+private fun ItemUsuarioLista(usuario: UsuarioLista, onAbrirPerfil: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).clickable { onAbrirPerfil() },
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(

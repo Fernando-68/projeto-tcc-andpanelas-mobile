@@ -23,7 +23,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import coil3.compose.AsyncImage
+import com.example.tccmobile.data.ConteudoRepository
+import com.example.tccmobile.data.ImagemRepository
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,14 +61,46 @@ private val TextoCriarComunidade = Color(0xFF9A887D)
 @Composable
 fun CriarComunidadeScreen(
     onVoltar: () -> Unit,
-    onCriarComunidade: (String, String, String) -> Unit,
+    onCriarComunidade: (String, String, String, String, String) -> Unit,
     onAbrirInicio: () -> Unit,
     onAbrirBusca: () -> Unit,
     onAbrirComunidades: () -> Unit,
     onAbrirGeladeira: () -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var nome by remember { mutableStateOf("") }
     var descricao by remember { mutableStateOf("") }
+    var fotoUrl by remember { mutableStateOf("") }
+    var bannerUrl by remember { mutableStateOf("") }
+    var carregandoImagem by remember { mutableStateOf(false) }
+    var categorias by remember { mutableStateOf(emptyList<String>()) }
+
+    val seletorBanner = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            carregandoImagem = true
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Não foi possível ler a imagem.")
+                ImagemRepository().enviarFoto(bytes)
+            }.onSuccess { bannerUrl = it }
+                .onFailure { Toast.makeText(context, it.message ?: "Falha ao enviar a capa.", Toast.LENGTH_LONG).show() }
+            carregandoImagem = false
+        }
+    }
+
+    val seletorFoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            carregandoImagem = true
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("Não foi possível ler a imagem.")
+                ImagemRepository().enviarFoto(bytes)
+            }.onSuccess { fotoUrl = it }
+                .onFailure { Toast.makeText(context, it.message ?: "Falha ao enviar o ícone.", Toast.LENGTH_LONG).show() }
+            carregandoImagem = false
+        }
+    }
 
     var categoriaSelecionada by remember {
         mutableStateOf("Confeitaria & Doces")
@@ -76,15 +118,10 @@ fun CriarComunidadeScreen(
         mutableStateOf(false)
     }
 
-    val categorias = listOf(
-        "Confeitaria & Doces",
-        "Culinária Brasileira",
-        "Vegano & Vegetariano",
-        "Fitness & Saudável",
-        "Massas & Risotos",
-        "Bebidas & Drinks",
-        "Churrasco"
-    )
+    LaunchedEffect(Unit) {
+        runCatching { categorias = ConteudoRepository.carregarCategoriasComunidade(context).map { it.nome } }
+        categoriaSelecionada = categorias.firstOrNull().orEmpty()
+    }
 
     Column(
         modifier = Modifier
@@ -181,22 +218,22 @@ fun CriarComunidadeScreen(
                             Color.White,
                             RoundedCornerShape(10.dp)
                         )
-                        .clickable { },
+                        .clickable { seletorBanner.launch("image/*") },
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(
+                    if (bannerUrl.isNotBlank()) {
+                        AsyncImage(model = bannerUrl, contentDescription = "Capa da comunidade", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)))
+                    } else Column(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Image(
-                            painter = painterResource(
-                                id = R.drawable.icone_imagem
-                            ),
+                            painter = painterResource(id = R.drawable.icone_imagem),
                             contentDescription = "Adicionar imagem da capa",
                             modifier = Modifier.size(32.dp)
                         )
 
                         Text(
-                            text = "Capa da comunidade (Recomendado 1200x400)",
+                            text = if (carregandoImagem) "Enviando imagem..." else "Capa da comunidade (Recomendado 1200x400)",
                             color = MarromCriarComunidade,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium
@@ -228,10 +265,12 @@ fun CriarComunidadeScreen(
                                 Color.White,
                                 RoundedCornerShape(12.dp)
                             )
-                            .clickable { },
+                            .clickable { seletorFoto.launch("image/*") },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
+                        if (fotoUrl.isNotBlank()) {
+                            AsyncImage(model = fotoUrl, contentDescription = "Ícone da comunidade", modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)))
+                        } else Text(
                             text = "+",
                             color = TextoCriarComunidade,
                             fontSize = 24.sp
@@ -415,7 +454,7 @@ fun CriarComunidadeScreen(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "Preencha o nome, a descrição e selecione uma categoria.",
+                        text = "Preencha o nome, a descrição, selecione uma categoria e envie capa e ícone.",
                         color = Color(0xFFD94343),
                         fontSize = 11.sp
                     )
@@ -475,14 +514,16 @@ fun CriarComunidadeScreen(
                                 if (
                                     nome.isNotBlank() &&
                                     descricao.isNotBlank() &&
-                                    categoriaFinal.isNotBlank()
+                                    categoriaFinal.isNotBlank() && fotoUrl.isNotBlank() && bannerUrl.isNotBlank() && !carregandoImagem
                                 ) {
                                     mostrarErro = false
 
                                     onCriarComunidade(
                                         nome.trim(),
                                         descricao.trim(),
-                                        categoriaFinal
+                                        categoriaFinal,
+                                        fotoUrl,
+                                        bannerUrl
                                     )
 
                                 } else {

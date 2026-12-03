@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -20,15 +21,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.tccmobile.lista_compras.viewmodel.ListaComprasViewModel
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import com.example.tccmobile.lista_compras.BotaoCircular
 import com.example.tccmobile.R
+import com.example.tccmobile.home.NavegacaoInferiorHome
 
 
 @Composable
 fun ListaComprasScreen(
-    viewModel: ListaComprasViewModel = viewModel()
+    viewModel: ListaComprasViewModel = viewModel(),
+    onAbrirInicio: () -> Unit = {},
+    onAbrirBusca: () -> Unit = {},
+    onAbrirComunidades: () -> Unit = {},
+    onAbrirGeladeira: () -> Unit = {}
 ) {
-    // Pega os dados que estão no ViewModel
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { viewModel.carregar(context) }
     val state = viewModel.uiState
 
     // Receita selecionada atualmente
@@ -127,7 +135,7 @@ fun ListaComprasScreen(
                 Spacer(modifier = Modifier.width(8.dp))
 
                 BotaoCircular(vermelho = true, icone = R.drawable.trash) {
-                    viewModel.limparLista()
+                    viewModel.limparLista(context)
                 }
             }
 
@@ -311,10 +319,10 @@ fun ListaComprasScreen(
                             it.comprado
                         },
                         onAlternar = { id ->
-                            viewModel.alternarItem(id)
+                            viewModel.alternarItem(id, context)
                         },
                         onRemover = { id ->
-                            viewModel.removerItem(id)
+                            viewModel.removerItem(id, context)
                         }
                     )
                 }
@@ -355,6 +363,14 @@ fun ListaComprasScreen(
 
             Spacer(modifier = Modifier.height(15.dp))
         }
+
+        NavegacaoInferiorHome(
+            telaSelecionada = "Lista",
+            onInicioClick = onAbrirInicio,
+            onBuscarClick = onAbrirBusca,
+            onComunidadesClick = onAbrirComunidades,
+            onGeladeiraClick = onAbrirGeladeira
+        )
     }
 }
 

@@ -20,6 +20,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import coil3.compose.AsyncImage
+import com.example.tccmobile.data.ConteudoRepository
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,14 +72,17 @@ fun GeladeiraScreen(
     onAbrirDetalheReceita: (Long) -> Unit
 ) {
 
-    // INGREDIENTES ADICIONADOS PELO USUÁRIO
-    val ingredientes = remember {
-        mutableStateListOf<String>()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var ingredientes by remember { mutableStateOf(emptyList<ConteudoRepository.IngredienteGeladeira>()) }
+    var receitas by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
+
+    suspend fun atualizarIngredientes() {
+        ingredientes = ConteudoRepository.listarGeladeira(context)
     }
 
-    // RECEITAS FAVORITAS
-    val favoritos = remember {
-        mutableStateListOf<String>()
+    LaunchedEffect(Unit) {
+        runCatching { atualizarIngredientes() }
     }
 
     var ingredienteDigitado by remember {
@@ -88,21 +97,6 @@ fun GeladeiraScreen(
         mutableStateOf("Almoço")
     }
 
-    // BUSCA AS RECEITAS NO ARQUIVO DadosReceitasGeladeira.kt
-    val receitas = remember(
-        mostrarResultados,
-        refeicaoSelecionada,
-        ingredientes.toList()
-    ) {
-        if (mostrarResultados) {
-            obterReceitasGeladeira(
-                refeicao = refeicaoSelecionada,
-                ingredientesDisponiveis = ingredientes.toList()
-            )
-        } else {
-            emptyList()
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -187,8 +181,10 @@ fun GeladeiraScreen(
                         color = TextoGeladeira,
                         fontSize = 11.sp,
                         modifier = Modifier.clickable {
-                            ingredientes.clear()
-                            mostrarResultados = false
+                            scope.launch {
+                                runCatching { ConteudoRepository.limparGeladeira(context) }
+                                    .onSuccess { atualizarIngredientes(); mostrarResultados = false }
+                            }
                         }
                     )
                 }
@@ -200,13 +196,14 @@ fun GeladeiraScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ingredientes.forEach { ingrediente ->
-
                         ChipIngrediente(
-                            texto = ingrediente,
+                            texto = ingrediente.nome,
                             selecionado = true,
                             onClick = {
-                                ingredientes.remove(ingrediente)
-                                mostrarResultados = false
+                                scope.launch {
+                                    runCatching { ConteudoRepository.removerIngredienteGeladeira(context, ingrediente.id) }
+                                        .onSuccess { atualizarIngredientes(); mostrarResultados = false }
+                                }
                             }
                         )
                     }
@@ -266,13 +263,11 @@ fun GeladeiraScreen(
                             val novoIngrediente =
                                 ingredienteDigitado.trim().lowercase()
 
-                            if (
-                                novoIngrediente.isNotBlank() &&
-                                !ingredientes.contains(novoIngrediente)
-                            ) {
-                                ingredientes.add(novoIngrediente)
-                                ingredienteDigitado = ""
-                                mostrarResultados = false
+                            if (novoIngrediente.isNotBlank() && ingredientes.none { it.nome.equals(novoIngrediente, true) }) {
+                                scope.launch {
+                                    runCatching { ConteudoRepository.adicionarIngredienteGeladeira(context, novoIngrediente) }
+                                        .onSuccess { atualizarIngredientes(); ingredienteDigitado = ""; mostrarResultados = false }
+                                }
                             }
                         },
                     contentAlignment = Alignment.Center
@@ -303,19 +298,26 @@ fun GeladeiraScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ingredientesRapidos.forEach { ingrediente ->
+                    val ingredienteExistente = ingredientes.firstOrNull {
+                        it.nome.equals(ingrediente, ignoreCase = true)
+                    }
 
                     ChipIngrediente(
                         texto = ingrediente,
-                        selecionado = ingredientes.contains(ingrediente),
+                        selecionado = ingredienteExistente != null,
                         onClick = {
-
-                            if (ingredientes.contains(ingrediente)) {
-                                ingredientes.remove(ingrediente)
-                            } else {
-                                ingredientes.add(ingrediente)
+                            scope.launch {
+                                runCatching {
+                                    if (ingredienteExistente != null) {
+                                        ConteudoRepository.removerIngredienteGeladeira(context, ingredienteExistente.id)
+                                    } else {
+                                        ConteudoRepository.adicionarIngredienteGeladeira(context, ingrediente)
+                                    }
+                                }.onSuccess {
+                                    atualizarIngredientes()
+                                    mostrarResultados = false
+                                }
                             }
-
-                            mostrarResultados = false
                         }
                     )
                 }
@@ -361,7 +363,10 @@ fun GeladeiraScreen(
             // BOTÃO O QUE POSSO FAZER?
             Button(
                 onClick = {
-                    mostrarResultados = true
+                    scope.launch {
+                        runCatching { ConteudoRepository.receitasCompativeis(context) }
+                            .onSuccess { receitas = it; mostrarResultados = true }
+                    }
                 },
                 enabled = ingredientes.isNotEmpty(),
                 modifier = Modifier
@@ -495,12 +500,11 @@ fun GeladeiraScreen(
 
                         CartaoReceitaGeladeira(
                             receita = receita,
-                            favorita = favoritos.contains(receita.nome),
+                            favorita = receita.salvou,
                             onFavoritar = {
-                                if (favoritos.contains(receita.nome)) {
-                                    favoritos.remove(receita.nome)
-                                } else {
-                                    favoritos.add(receita.nome)
+                                scope.launch {
+                                    runCatching { ConteudoRepository.alternarSalvo(context, receita.id, receita.salvou) }
+                                        .onSuccess { receitas = receitas.map { atual -> if (atual.id == receita.id) atual.copy(salvou = !atual.salvou) else atual } }
                                 }
                             },
                             onClick = {
@@ -593,7 +597,7 @@ private fun ChipIngrediente(
 // CARTÃO DE RECEITA
 @Composable
 private fun CartaoReceitaGeladeira(
-    receita: ReceitaGeladeira,
+    receita: ConteudoRepository.Receita,
     favorita: Boolean,
     onFavoritar: () -> Unit,
     onClick: () -> Unit
@@ -620,12 +624,11 @@ private fun CartaoReceitaGeladeira(
                     .fillMaxWidth()
                     .height(145.dp)
             ) {
-                Image(
-                    painter = painterResource(id = receita.imagem),
-                    contentDescription = receita.nome,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                if (receita.foto.isNotBlank()) {
+                    AsyncImage(model = receita.foto, contentDescription = receita.titulo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Image(painter = painterResource(id = R.drawable.card_em_alta), contentDescription = receita.titulo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
 
                 // PORCENTAGEM DE COMPATIBILIDADE
                 Box(
@@ -680,7 +683,7 @@ private fun CartaoReceitaGeladeira(
                 modifier = Modifier.padding(11.dp)
             ) {
                 Text(
-                    text = receita.nome,
+                    text = receita.titulo,
                     color = MarromGeladeira,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,

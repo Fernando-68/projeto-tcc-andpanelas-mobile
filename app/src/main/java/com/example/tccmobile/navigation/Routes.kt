@@ -28,11 +28,13 @@ object Routes {
     const val COMUNIDADES = "comunidades"
 
     const val CRIAR_COMUNIDADE = "criar-comunidade"
+    const val CRIAR_RECEITA_ETAPA1 = "criar-receita/etapa1"
+    const val CRIAR_RECEITA_ETAPA2 = "criar-receita/etapa2"
+    const val CRIAR_RECEITA_ETAPA3 = "criar-receita/etapa3"
 
-    const val DETALHE_COMUNIDADE = "detalhe-comunidade/{nomeComunidade}"
+    const val DETALHE_COMUNIDADE = "detalhe-comunidade/{comunidadeId}"
 
-    fun detalheComunidade(nomeComunidade: String) =
-        "detalhe-comunidade/${android.net.Uri.encode(nomeComunidade)}"
+    fun detalheComunidade(comunidadeId: Long) = "detalhe-comunidade/$comunidadeId"
 
     const val DETALHE_RECEITA_COMUNIDADE =
         "detalhe-receita-comunidade/{receitaId}"

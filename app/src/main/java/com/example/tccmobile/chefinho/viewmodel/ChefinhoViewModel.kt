@@ -65,12 +65,11 @@ class ChefinhoViewModel : ViewModel() {
                     )
                 }
             } catch (erro: Exception) {
-                val conversasLocais = ChefinhoRepository.listarConversasLocais(context)
                 _estado.update {
                     it.copy(
-                        conversas = conversasLocais,
+                        conversas = emptyList(),
                         carregandoConversas = false,
-                        erroHistorico = null
+                        erroHistorico = erro.message
                     )
                 }
             }
@@ -137,7 +136,6 @@ class ChefinhoViewModel : ViewModel() {
                 val idConversa = conversaId
                     ?: throw IllegalStateException("Não foi possível identificar a conversa criada.")
 
-                // A mensagem de boas-vindas (id 0) é exclusivamente visual e nunca é persistida.
                 val mensagensDaConversa = _estado.value.mensagens.filterNot { it.id == 0L }
                 val titulo = mensagensDaConversa.firstOrNull { it.doUsuario }?.texto?.take(100)
                     ?: texto.take(100)
@@ -204,23 +202,12 @@ class ChefinhoViewModel : ViewModel() {
                     )
                 }
             } catch (erro: Exception) {
-                val local = ChefinhoRepository.listarConversasLocais(context)
-                    .firstOrNull { it.id == conversaId }
-                if (local != null) {
-                    _estado.update {
-                        it.copy(
-                            mensagens = listOf(mensagemInicial) + local.mensagens,
-                            erro = "Não foi possível atualizar a conversa pelo servidor. Exibindo a cópia local."
-                        )
-                    }
-                } else {
-                    _estado.update {
-                        it.copy(
-                            conversaAtualId = null,
-                            mensagens = listOf(mensagemInicial),
-                            erro = erro.message ?: "Não foi possível abrir esta conversa."
-                        )
-                    }
+                _estado.update {
+                    it.copy(
+                        conversaAtualId = null,
+                        mensagens = listOf(mensagemInicial),
+                        erro = erro.message ?: "Não foi possível abrir esta conversa."
+                    )
                 }
             }
         }
@@ -262,10 +249,7 @@ class ChefinhoViewModel : ViewModel() {
         viewModelScope.launch {
             _estado.update { it.copy(excluindoConversa = conversaId, erro = null) }
             try {
-                // Só remove do aparelho e da lista depois que o DELETE do servidor confirmar.
-                ChefinhoRepository.excluirConversaServidor(context, conversaId)
                 ChefinhoRepository.excluirConversaLocal(context, conversaId)
-
                 _estado.update { estadoAtual ->
                     val eraConversaAtual = estadoAtual.conversaAtualId == conversaId
                     estadoAtual.copy(
@@ -274,14 +258,14 @@ class ChefinhoViewModel : ViewModel() {
                         conversaAtualId = if (eraConversaAtual) null else estadoAtual.conversaAtualId,
                         mensagens = if (eraConversaAtual) listOf(mensagemInicial) else estadoAtual.mensagens,
                         excluindoConversa = null,
-                        erro = null
+                        erro = "Conversa removida deste aparelho. A API atual não oferece exclusão remota."
                     )
                 }
             } catch (erro: Exception) {
                 _estado.update {
                     it.copy(
                         excluindoConversa = null,
-                        erro = erro.message ?: "Não foi possível excluir a conversa no servidor."
+                        erro = erro.message ?: "Não foi possível excluir a conversa."
                     )
                 }
             }

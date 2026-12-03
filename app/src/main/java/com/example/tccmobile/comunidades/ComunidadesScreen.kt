@@ -21,6 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +40,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import com.example.tccmobile.R
+import com.example.tccmobile.data.ConteudoRepository
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 private val FundoComunidades = Color(0xFFFFFCF8)
 private val MarromComunidades = Color(0xFF38251A)
@@ -52,9 +58,21 @@ fun ComunidadesScreen(
     onAbrirBusca: () -> Unit,
     onAbrirGeladeira: () -> Unit,
     onCriarComunidade: () -> Unit = {},
-    onAbrirComunidade: () -> Unit = {}
+    onAbrirComunidade: (Long) -> Unit = {}
 ) {
     var textoPesquisa by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var comunidades by remember { mutableStateOf(emptyList<ConteudoRepository.Comunidade>()) }
+
+    LaunchedEffect(Unit) {
+        runCatching { comunidades = ConteudoRepository.listarComunidades(context) }
+    }
+
+    val filtradas = comunidades.filter { it.nome.contains(textoPesquisa, true) || it.descricao.contains(textoPesquisa, true) }
+    val destaque = filtradas.firstOrNull()
+    val minhasComunidades = filtradas.filter { it.participando }
+    val explorar = filtradas.filterNot { it.participando }
 
     Column(
         modifier = Modifier
@@ -156,57 +174,30 @@ fun ComunidadesScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(145.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { onAbrirComunidade() }
-            ) {
-                Image(
-                    painter = painterResource(
-                        id = R.drawable.card_em_alta
-                    ),
-                    contentDescription = "Destaque da semana",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
-
-                // Camada escura para melhorar a leitura dos textos
+            destaque?.let { comunidade ->
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.42f))
-                )
-
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(14.dp)
+                        .fillMaxWidth()
+                        .height(145.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onAbrirComunidade(comunidade.id) }
                 ) {
-                    Text(
-                        text = "🔥 Em alta",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(modifier = Modifier.height(30.dp))
-
-                    Text(
-                        text = "Cozinha Brasileira",
-                        color = Color.White,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        text = "45,6k membros  •  8,9k receitas",
-                        color = Color.White,
-                        fontSize = 10.sp
-                    )
+                    if (comunidade.banner.isNotBlank()) {
+                        AsyncImage(model = comunidade.banner, contentDescription = comunidade.nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else if (comunidade.foto.isNotBlank()) {
+                        AsyncImage(model = comunidade.foto, contentDescription = comunidade.nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else {
+                        Image(painter = painterResource(R.drawable.card_em_alta), contentDescription = comunidade.nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
+                    Column(modifier = Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+                        Text(text = "🔥 Em destaque", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(30.dp))
+                        Text(text = comunidade.nome, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        Text(text = "${comunidade.membros} membros  •  ${comunidade.receitas} receitas", color = Color.White, fontSize = 10.sp)
+                    }
                 }
-            }
+            } ?: Text("Nenhuma comunidade encontrada.", color = TextoSecundarioComunidades, fontSize = 12.sp)
 
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -220,24 +211,16 @@ fun ComunidadesScreen(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ComunidadeMiniatura(
-                    imagem = R.drawable.bolos_e_conf,
-                    nome = "Bolos & Confeitaria",
-                    onClick = onAbrirComunidade
-                )
-
-                ComunidadeMiniatura(
-                    imagem = R.drawable.cozinha_bras,
-                    nome = "Cozinha Brasileira",
-                    onClick = onAbrirComunidade
-                )
-
-                ComunidadeMiniatura(
-                    imagem = R.drawable.veganos_criat,
-                    nome = "Veganos Criativos",
-                    onClick = onAbrirComunidade
-                )
+                minhasComunidades.forEach { comunidade ->
+                    ComunidadeMiniatura(
+                        imagem = R.drawable.bolos_e_conf,
+                        imagemUrl = comunidade.foto,
+                        nome = comunidade.nome,
+                        onClick = { onAbrirComunidade(comunidade.id) }
+                    )
+                }
             }
+
 
             Spacer(modifier = Modifier.height(22.dp))
 
@@ -246,48 +229,30 @@ fun ComunidadesScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            ComunidadeListaItem(
-                emoji = "🌱",
-                imagem = R.drawable.icon_veganos,
-                nome = "Veganos Criativos",
-                informacoes = "12,4k membros • 3,2k receitas",
-                participando = false,
-                onClick = onAbrirComunidade
-            )
+            explorar.forEach { comunidade ->
+                ComunidadeListaItem(
+                    emoji = "🍲",
+                    imagem = R.drawable.icon_cozinha_brasileira,
+                    imagemUrl = comunidade.foto,
+                    nome = comunidade.nome,
+                    informacoes = "${comunidade.membros} membros • ${comunidade.receitas} receitas",
+                    participando = comunidade.participando,
+                    onClick = { onAbrirComunidade(comunidade.id) },
+                    onParticipar = {
+                        scope.launch {
+                            runCatching {
+                                ConteudoRepository.alternarParticipacaoComunidade(context, comunidade.id, comunidade.participando)
+                            }.onSuccess {
+                                comunidades = comunidades.map { atual ->
+                                    if (atual.id == comunidade.id) atual.copy(participando = !atual.participando) else atual
+                                }
+                            }
+                        }
+                    }
+                )
+            }
+            if (explorar.isEmpty()) Text("Não há outras comunidades para explorar.", color = TextoSecundarioComunidades, fontSize = 11.sp)
 
-            ComunidadeListaItem(
-                emoji = "🧁",
-                imagem = R.drawable.icon_bolinho_confeitaria,
-                nome = "Bolos & Confeitaria",
-                informacoes = "28,7k membros • 1,8k receitas",
-                participando = true,
-                onClick = onAbrirComunidade
-            )
-
-            ComunidadeListaItem(
-                emoji = "🍲",
-                imagem = R.drawable.icon_cozinha_brasileira,
-                nome = "Cozinha Brasileira",
-                informacoes = "45,6k membros • 8,9k receitas",
-                participando = true,
-                onClick = onAbrirComunidade
-            )
-
-            ComunidadeListaItem(
-                emoji = "🥑",
-                nome = "Fitness & Saúde",
-                informacoes = "8,2k membros • 1,1k receitas",
-                participando = false,
-                onClick = onAbrirComunidade
-            )
-
-            ComunidadeListaItem(
-                emoji = "🍝",
-                nome = "Massas & Risotos",
-                informacoes = "6,5k membros • 920 receitas",
-                participando = false,
-                onClick = onAbrirComunidade
-            )
 
             Spacer(modifier = Modifier.height(20.dp))
         }
@@ -317,6 +282,7 @@ private fun TituloSecaoComunidades(texto: String) {
 @Composable
 private fun ComunidadeMiniatura(
     imagem: Int,
+    imagemUrl: String,
     nome: String,
     onClick: () -> Unit
 ) {
@@ -333,14 +299,11 @@ private fun ComunidadeMiniatura(
             .padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Image(
-            painter = painterResource(id = imagem),
-            contentDescription = nome,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(9.dp)),
-            contentScale = ContentScale.Crop
-        )
+        if (imagemUrl.isNotBlank()) {
+            AsyncImage(model = imagemUrl, contentDescription = nome, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
+        } else {
+            Image(painter = painterResource(id = imagem), contentDescription = nome, modifier = Modifier.size(48.dp).clip(RoundedCornerShape(9.dp)), contentScale = ContentScale.Crop)
+        }
 
         Spacer(modifier = Modifier.height(6.dp))
 
@@ -363,7 +326,9 @@ private fun ComunidadeListaItem(
     informacoes: String,
     participando: Boolean,
     onClick: () -> Unit,
-    imagem: Int? = null
+    imagem: Int? = null,
+    imagemUrl: String = "",
+    onParticipar: () -> Unit = {}
 ) {
     Row(
         modifier = Modifier
@@ -386,13 +351,10 @@ private fun ComunidadeListaItem(
                 .background(Color(0xFFE3F5EC)),
             contentAlignment = Alignment.Center
         ) {
-            if (imagem != null) {
-                Image(
-                    painter = painterResource(id = imagem),
-                    contentDescription = nome,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+            if (imagemUrl.isNotBlank()) {
+                AsyncImage(model = imagemUrl, contentDescription = nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else if (imagem != null) {
+                Image(painter = painterResource(id = imagem), contentDescription = nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
                 Text(
                     text = emoji,
@@ -425,6 +387,7 @@ private fun ComunidadeListaItem(
                     else VerdeComunidades,
                     RoundedCornerShape(20.dp)
                 )
+                .clickable { onParticipar() }
                 .padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
             Text(

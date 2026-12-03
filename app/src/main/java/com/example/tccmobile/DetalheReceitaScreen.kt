@@ -29,9 +29,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +49,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.tccmobile.home.NavegacaoInferiorHome
+import com.example.tccmobile.data.ConteudoRepository
+import kotlinx.coroutines.launch
+import coil3.compose.AsyncImage
 import com.example.tccmobile.ui.components.BarraNavegacao
 import com.example.tccmobile.ui.theme.PlayfairDisplay
 
@@ -65,7 +69,8 @@ fun DetalheReceitaScreen(
     onBuscarClick: () -> Unit,
     onComunidadesClick: () -> Unit,
     onGeladeiraClick: () -> Unit,
-    onChefinhoClick: () -> Unit
+    onChefinhoClick: () -> Unit,
+    onAbrirPerfil: (Long) -> Unit = {}
 ) {
 
     var abaSelecionada by remember {
@@ -103,6 +108,30 @@ fun DetalheReceitaScreen(
     var detalhesDenuncia by remember {
         mutableStateOf("")
     }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var receita by remember(receitaId) { mutableStateOf<ConteudoRepository.Receita?>(null) }
+    var erroCarregamento by remember(receitaId) { mutableStateOf("") }
+    var quantidadeCurtidas by remember(receitaId) { mutableStateOf(0) }
+
+    LaunchedEffect(receitaId) {
+        receita = null
+        erroCarregamento = ""
+        runCatching { ConteudoRepository.buscarReceita(context, receitaId) }
+            .onSuccess {
+                receita = it
+                curtida = it.curtiu
+                salva = it.salvou
+                quantidadeCurtidas = it.curtidas
+                if (it.usuarioId > 0L) {
+                    runCatching { ConteudoRepository.buscarUsuario(context, it.usuarioId) }
+                        .onSuccess { seguindo = it.segue }
+                }
+            }
+            .onFailure { erroCarregamento = it.message.orEmpty() }
+    }
+
+    val receitaAtual = receita
 
     Column(
         modifier = Modifier
@@ -129,14 +158,21 @@ fun DetalheReceitaScreen(
                     .height(250.dp)
             ) {
 
-                Image(
-                    painter = painterResource(
-                        R.drawable.frango_ao_limao_siciliano
-                    ),
-                    contentDescription = "Frango ao Limão Siciliano",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop
-                )
+                if (!receitaAtual?.foto.isNullOrBlank()) {
+                    AsyncImage(
+                        model = receitaAtual?.foto,
+                        contentDescription = receitaAtual?.titulo,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(R.drawable.frango_ao_limao_siciliano),
+                        contentDescription = receitaAtual?.titulo ?: "Receita",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                }
 
                 // VOLTAR
 
@@ -171,7 +207,7 @@ fun DetalheReceitaScreen(
                         )
                 ) {
                     Text(
-                        text = "ALMOÇO",
+                        text = receitaAtual?.categoria?.uppercase().orEmpty(),
                         color = Color.White,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -190,7 +226,7 @@ fun DetalheReceitaScreen(
                 // TÍTULO
 
                 Text(
-                    text = "Frango ao Limão Siciliano",
+                    text = receitaAtual?.titulo ?: if (erroCarregamento.isNotBlank()) "Não foi possível carregar a receita" else "Carregando receita...",
                     color = MarromDetalhe,
                     fontFamily = PlayfairDisplay,
                     fontSize = 25.sp,
@@ -201,7 +237,7 @@ fun DetalheReceitaScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Uma receita deliciosa e perfumada de frango marinado em suco de limão siciliano com ervas frescas. Pronto em menos de 1 hora!",
+                    text = receitaAtual?.descricao.orEmpty(),
                     color = CinzaDetalhe,
                     fontSize = 14.sp,
                     lineHeight = 22.sp
@@ -219,24 +255,35 @@ fun DetalheReceitaScreen(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFFFFEFD4)),
+                            .background(Color(0xFFFFEFD4))
+                            .clickable { receitaAtual?.usuarioId?.takeIf { it > 0L }?.let(onAbrirPerfil) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "AC",
-                            color = Color(0xFFFFB52E),
-                            fontSize = 15.sp
-                        )
+                        if (!receitaAtual?.usuarioFoto.isNullOrBlank()) {
+                            AsyncImage(
+                                model = receitaAtual?.usuarioFoto,
+                                contentDescription = receitaAtual?.usuarioNome,
+                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Text(
+                                text = receitaAtual?.usuarioNome.orEmpty().split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifBlank { "U" },
+                                color = Color(0xFFFFB52E),
+                                fontSize = 15.sp
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(10.dp))
 
                     Column {
                         Text(
-                            text = "Ana Costa",
+                            text = receitaAtual?.usuarioNome.orEmpty(),
                             color = MarromDetalhe,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable { receitaAtual?.usuarioId?.takeIf { it > 0L }?.let(onAbrirPerfil) }
                         )
 
                         Text(
@@ -244,7 +291,13 @@ fun DetalheReceitaScreen(
                             color = VerdeDetalhe,
                             fontSize = 13.sp,
                             modifier = Modifier.clickable {
-                                seguindo = !seguindo
+                                val idUsuario = receitaAtual?.usuarioId ?: 0L
+                                if (idUsuario > 0L) {
+                                    scope.launch {
+                                        runCatching { ConteudoRepository.alternarSeguir(context, idUsuario, seguindo) }
+                                            .onSuccess { seguindo = !seguindo }
+                                    }
+                                }
                             }
                         )
                     }
@@ -273,28 +326,28 @@ fun DetalheReceitaScreen(
 
                     InformacaoReceita(
                         simbolo = "◷",
-                        valor = "40 min",
+                        valor = receitaAtual?.tempo.orEmpty(),
                         legenda = "Tempo",
                         modifier = Modifier.weight(1f)
                     )
 
                     InformacaoReceita(
                         simbolo = "♨",
-                        valor = "Fácil",
+                        valor = receitaAtual?.dificuldade.orEmpty(),
                         legenda = "Dificuldade",
                         modifier = Modifier.weight(1f)
                     )
 
                     InformacaoReceita(
                         simbolo = "♡",
-                        valor = "Moderado",
+                        valor = receitaAtual?.custo.orEmpty(),
                         legenda = "Custo",
                         modifier = Modifier.weight(1f)
                     )
 
                     InformacaoReceita(
                         simbolo = "♧",
-                        valor = "4 porções",
+                        valor = receitaAtual?.porcoes.orEmpty(),
                         legenda = "Porções",
                         modifier = Modifier.weight(1f)
                     )
@@ -307,10 +360,7 @@ fun DetalheReceitaScreen(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    EtiquetaReceita("Frango")
-                    EtiquetaReceita("Rápido")
-                    EtiquetaReceita("Fresco")
-                    EtiquetaReceita("Saudável")
+                    receitaAtual?.tags.orEmpty().take(4).forEach { EtiquetaReceita(it) }
                 }
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -323,11 +373,17 @@ fun DetalheReceitaScreen(
                 ) {
 
                     AcaoReceita(
-                        texto = if (curtida) "343" else "342",
+                        texto = (quantidadeCurtidas + if (curtida == (receitaAtual?.curtiu ?: false)) 0 else if (curtida) 1 else -1).coerceAtLeast(0).toString(),
                         simbolo = if (curtida) "♥" else "♡",
                         modifier = Modifier.weight(1f),
                         selecionada = curtida,
-                        onClick = { curtida = !curtida }
+                        onClick = {
+                            val novoEstado = !curtida
+                            scope.launch {
+                                runCatching { ConteudoRepository.alternarCurtida(context, receitaId, curtida) }
+                                    .onSuccess { curtida = novoEstado }
+                            }
+                        }
                     )
 
                     AcaoReceita(
@@ -335,7 +391,13 @@ fun DetalheReceitaScreen(
                         simbolo = "▣",
                         modifier = Modifier.weight(1f),
                         selecionada = salva,
-                        onClick = { salva = !salva }
+                        onClick = {
+                            val novoEstado = !salva
+                            scope.launch {
+                                runCatching { ConteudoRepository.alternarSalvo(context, receitaId, salva) }
+                                    .onSuccess { salva = novoEstado }
+                            }
+                        }
                     )
 
                     Box(
@@ -345,7 +407,7 @@ fun DetalheReceitaScreen(
                             .clip(RoundedCornerShape(13.dp))
                             .background(VerdeDetalhe)
                             .clickable {
-                                // Adicionar receita será integrado à lista depois.
+                                scope.launch { runCatching { ConteudoRepository.adicionarReceitaLista(context, receitaId) } }
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -408,13 +470,12 @@ fun DetalheReceitaScreen(
 
                 if (abaSelecionada == "Ingredientes") {
 
-                    IngredienteReceita("Filé de frango", "800g")
-                    IngredienteReceita("Limão siciliano", "2 unidades")
-                    IngredienteReceita("Alho", "4 dentes")
-                    IngredienteReceita("Azeite extra virgem", "3 col. de sopa")
-                    IngredienteReceita("Tomilho fresco", "3 ramos")
-                    IngredienteReceita("Sal e pimenta-do-reino", "a gosto")
-                    IngredienteReceita("Manteiga", "3 col. de sopa")
+                    receitaAtual?.ingredientes.orEmpty().forEach { ingrediente ->
+                        IngredienteReceita(
+                            ingrediente.nome,
+                            listOf(ingrediente.quantidade, ingrediente.unidade).filter { it.isNotBlank() }.joinToString(" ")
+                        )
+                    }
 
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -425,7 +486,7 @@ fun DetalheReceitaScreen(
                             .clip(RoundedCornerShape(12.dp))
                             .background(VerdeDetalhe)
                             .clickable {
-                                // Adicionar todos os ingredientes à lista futuramente.
+                                scope.launch { runCatching { ConteudoRepository.adicionarReceitaLista(context, receitaId) } }
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -439,14 +500,7 @@ fun DetalheReceitaScreen(
 
                 } else {
 
-                    val etapas = listOf(
-                        "Tempere os filés de frango com sal, pimenta e suco de limão siciliano.",
-                        "Aqueça o azeite em uma frigideira e doure os dentes de alho.",
-                        "Adicione o frango e cozinhe até dourar dos dois lados.",
-                        "Acrescente o tomilho e o restante do limão.",
-                        "Finalize com manteiga e cozinhe até formar um molho leve.",
-                        "Sirva acompanhado de arroz ou legumes."
-                    )
+                    val etapas = receitaAtual?.etapas.orEmpty()
 
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -467,7 +521,7 @@ fun DetalheReceitaScreen(
                 // COMENTÁRIOS
 
                 Text(
-                    text = "Comentários (4)",
+                    text = "Comentários (${receitaAtual?.comentarios?.size ?: 0})",
                     color = MarromDetalhe,
                     fontFamily = PlayfairDisplay,
                     fontSize = 22.sp,
@@ -487,7 +541,16 @@ fun DetalheReceitaScreen(
                             .clip(CircleShape)
                             .background(VerdeDetalhe)
                             .clickable {
-                                // Envio do comentário será implementado depois.
+                                if (comentario.isNotBlank()) {
+                                    scope.launch {
+                                        runCatching { ConteudoRepository.comentarReceita(context, receitaId, comentario) }
+                                            .onSuccess {
+                                                comentario = ""
+                                                receita = runCatching { ConteudoRepository.buscarReceita(context, receitaId) }.getOrNull()
+                                                quantidadeCurtidas = receita?.curtidas ?: quantidadeCurtidas
+                                            }
+                                    }
+                                }
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -511,11 +574,16 @@ fun DetalheReceitaScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                ComentarioReceita(
-                    iniciais = "PS",
-                    usuario = "@pedrosouza",
-                    texto = "Fiz essa receita ontem e ficou incrível! O frango ficou super suculento 🍋"
-                )
+                receitaAtual?.comentarios.orEmpty().forEach { item ->
+                    ComentarioReceita(
+                        iniciais = item.nome.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() },
+                        foto = item.foto,
+                        usuario = item.nome,
+                        texto = item.texto,
+                        onAbrirPerfil = { item.usuarioId.takeIf { it > 0L }?.let(onAbrirPerfil) }
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
 
                 Spacer(modifier = Modifier.height(20.dp))
             }
@@ -762,8 +830,10 @@ private fun EtapaPreparoReceita(
 @Composable
 private fun ComentarioReceita(
     iniciais: String,
+    foto: String = "",
     usuario: String,
-    texto: String
+    texto: String,
+    onAbrirPerfil: () -> Unit = {}
 ) {
 
     Row(
@@ -775,14 +845,15 @@ private fun ComentarioReceita(
             modifier = Modifier
                 .size(38.dp)
                 .clip(CircleShape)
-                .background(Color(0xFFFFEBD0)),
+                .background(Color(0xFFFFEBD0))
+                .clickable { onAbrirPerfil() },
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = iniciais,
-                color = Color(0xFFE66A25),
-                fontSize = 14.sp
-            )
+            if (foto.isNotBlank()) {
+                AsyncImage(model = foto, contentDescription = usuario, modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
+            } else {
+                Text(text = iniciais, color = Color(0xFFE66A25), fontSize = 14.sp)
+            }
         }
 
         Column(
@@ -800,7 +871,8 @@ private fun ComentarioReceita(
             Text(
                 text = usuario,
                 color = VerdeDetalhe,
-                fontSize = 12.sp
+                fontSize = 12.sp,
+                modifier = Modifier.clickable { onAbrirPerfil() }
             )
 
             Spacer(modifier = Modifier.height(5.dp))

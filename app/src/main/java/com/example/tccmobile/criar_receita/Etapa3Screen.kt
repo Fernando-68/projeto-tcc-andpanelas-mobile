@@ -37,7 +37,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.example.tccmobile.data.ConteudoRepository
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,21 +89,28 @@ private data class PassoForm(
 fun NovaReceitaPreparoScreen(
     onClose: () -> Unit = {},
     onBack: () -> Unit = {},
-    onPublish: () -> Unit = {},
+    onPublish: (DadosReceitaEtapa3) -> Unit = {},
 ) {
-    val passos = remember {
-        mutableStateListOf(
-            PassoForm(1, "Bata as claras em neve e reserve. Em outra tigela, bata as gemas com açúcar e manteiga."),
-            PassoForm(2, "Adicione a farinha e leite alternadamente. Misture o granulado e junte as claras em neve."),
-        )
-    }
-    var nextId by remember { mutableIntStateOf(3) }
+    val context = LocalContext.current
+    val passos = remember { mutableStateListOf(PassoForm(1)) }
+    var nextId by remember { mutableIntStateOf(2) }
 
     var tagInput by remember { mutableStateOf("") }
     val tags = remember { mutableStateListOf<String>() }
 
     var comunidade by remember { mutableStateOf("Nenhuma") }
-    val comunidades = listOf("Nenhuma") // TODO: carregar comunidades do usuário
+    var comunidades by remember { mutableStateOf(listOf("Nenhuma")) }
+
+    LaunchedEffect(Unit) {
+        runCatching {
+            comunidades = listOf("Nenhuma") + ConteudoRepository.listarMinhasComunidades(context).map { it.nome }
+        }
+    }
+
+    fun publicar() {
+        val etapas = passos.map { it.texto.trim() }.filter { it.isNotBlank() }
+        if (etapas.isNotEmpty()) onPublish(DadosReceitaEtapa3(etapas, tags.toList(), comunidade))
+    }
 
     fun addTag() {
         val tag = tagInput.trim()
@@ -236,7 +247,7 @@ fun NovaReceitaPreparoScreen(
                     Text("Voltar", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Button(
-                    onClick = onPublish,
+                    onClick = ::publicar,
                     modifier = Modifier
                         .weight(1.5f)
                         .height(54.dp),

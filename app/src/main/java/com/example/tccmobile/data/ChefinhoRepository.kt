@@ -1,7 +1,6 @@
 package com.example.tccmobile.data
 
 import android.content.Context
-import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -38,45 +37,8 @@ object ChefinhoRepository {
         return resposta.optBoolean("success", false)
     }
 
-    suspend fun listarConversas(context: Context): List<ConversaChefinho> {
-        val sessao = SessaoDataStore(context)
-        val token = sessao.obterToken()
-        val idUsuario = sessao.obterIdUsuario()
-
-        if (token.isBlank() || idUsuario <= 0L) {
-            throw ApiException("Sua sessão expirou. Entre novamente.", 401)
-        }
-
-        val resposta = ApiClient.request(
-            baseUrl = ApiConfig.API_CHEFINHO_CONVERSAS,
-            path = "?id_usuario=$idUsuario",
-            method = "GET",
-            token = token,
-            timeoutMs = 15000
-        )
-
-        val dados = resposta.optJSONObject("response") ?: resposta
-        val listaJson = dados.optJSONArray("conversas")
-            ?: dados.optJSONArray("dados")
-            ?: resposta.optJSONArray("conversas")
-            ?: resposta.optJSONArray("dados")
-            ?: throw ApiException("A API não retornou a lista de conversas.")
-
-        val conversasApi = parseConversas(listaJson)
-        val conversasLocais = listarConversasLocais(context).associateBy { it.id }
-
-        val conversasComCache = conversasApi.map { conversaApi ->
-            val local = conversasLocais[conversaApi.id]
-            if (conversaApi.mensagens.isEmpty() && local != null) {
-                conversaApi.copy(mensagens = local.mensagens)
-            } else {
-                conversaApi
-            }
-        }
-
-        salvarConversasLocais(context, conversasComCache)
-        return conversasComCache
-    }
+    suspend fun listarConversas(context: Context): List<ConversaChefinho> =
+        listarConversasLocais(context)
 
     suspend fun listarConversasLocais(context: Context): List<ConversaChefinho> {
         val textoSalvo = SessaoDataStore(context).obterConversasChefinho()
@@ -87,45 +49,9 @@ object ChefinhoRepository {
         }.getOrDefault(emptyList())
     }
 
-    suspend fun buscarConversa(context: Context, conversaId: Long): ConversaChefinho {
-        val sessao = SessaoDataStore(context)
-        val token = sessao.obterToken()
-        val idUsuario = sessao.obterIdUsuario()
-
-        if (token.isBlank() || idUsuario <= 0L) {
-            throw ApiException("Sua sessão expirou. Entre novamente.", 401)
-        }
-
-        val resposta = ApiClient.request(
-            baseUrl = ApiConfig.API_CHEFINHO_CONVERSAS,
-            path = "$conversaId?id_usuario=${Uri.encode(idUsuario.toString())}",
-            method = "GET",
-            token = token,
-            timeoutMs = 15000
-        )
-
-        val dados = resposta.optJSONObject("response") ?: resposta
-        val conversaJson = dados.optJSONObject("conversa") ?: dados.optJSONObject("dados") ?: dados
-        val mensagensJson = conversaJson.optJSONArray("mensagens")
-            ?: dados.optJSONArray("mensagens")
-            ?: JSONArray()
-
-        val tituloServidor = conversaJson.optString("titulo")
-        val tituloLocal = if (tituloServidor.isBlank()) {
-            listarConversasLocais(context).firstOrNull { it.id == conversaId }?.titulo
-        } else {
-            tituloServidor
-        }
-
-        val conversa = ConversaChefinho(
-            id = conversaId,
-            titulo = tituloLocal?.ifBlank { "Conversa" } ?: "Conversa",
-            mensagens = parseMensagens(mensagensJson)
-        )
-
-        salvarConversa(context, conversa)
-        return conversa
-    }
+    suspend fun buscarConversa(context: Context, conversaId: Long): ConversaChefinho =
+        listarConversasLocais(context).firstOrNull { it.id == conversaId }
+            ?: throw ApiException("Esta conversa não está salva neste aparelho.")
 
     suspend fun criarConversa(context: Context, primeiraMensagem: String): ConversaChefinho {
         val sessao = SessaoDataStore(context)
@@ -135,7 +61,6 @@ object ChefinhoRepository {
             throw ApiException("Sua sessão expirou. Entre novamente.", 401)
         }
 
-        // O backend limita o título a 100 caracteres.
         val titulo = primeiraMensagem.trim().take(100)
         val body = JSONObject()
             .put("titulo", titulo)
@@ -204,20 +129,6 @@ object ChefinhoRepository {
         )
 
         return mensagem
-    }
-
-    suspend fun excluirConversaServidor(context: Context, conversaId: Long) {
-        val sessao = SessaoDataStore(context)
-        val token = sessao.obterToken()
-        if (token.isBlank()) throw ApiException("Sua sessão expirou. Entre novamente.", 401)
-
-        ApiClient.request(
-            baseUrl = ApiConfig.API_CHEFINHO_CONVERSAS,
-            path = conversaId.toString(),
-            method = "DELETE",
-            token = token,
-            timeoutMs = 15000
-        )
     }
 
     suspend fun salvarConversa(context: Context, conversa: ConversaChefinho) {

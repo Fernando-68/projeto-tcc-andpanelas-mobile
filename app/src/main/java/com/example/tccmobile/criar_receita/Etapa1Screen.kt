@@ -37,7 +37,17 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import coil3.compose.AsyncImage
+import com.example.tccmobile.data.ConteudoRepository
+import com.example.tccmobile.data.ImagemRepository
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,21 +85,55 @@ private val Required = Color(0xFFD94F3D)
 @Composable
 fun NovaReceitaScreen(
     onClose: () -> Unit = {},
-    onNext: () -> Unit = {},
+    onNext: (DadosReceitaEtapa1) -> Unit = {},
 ) {
-    var nome by remember { mutableStateOf("Bolo Formigueiro Caseiro") }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var nome by remember { mutableStateOf("") }
     var descricao by remember { mutableStateOf("") }
-    var categoria by remember { mutableStateOf("Almoço") }
-    var dificuldade by remember { mutableStateOf("Fácil") }
-    var custo by remember { mutableStateOf("Econômico") }
-    var tempo by remember { mutableStateOf("45") }
-    var porcoes by remember { mutableStateOf("8") }
+    var categoria by remember { mutableStateOf("") }
+    var dificuldade by remember { mutableStateOf("") }
+    var custo by remember { mutableStateOf("") }
+    var tempo by remember { mutableStateOf("") }
+    var porcoes by remember { mutableStateOf("") }
+    var foto by remember { mutableStateOf("") }
+    var categorias by remember { mutableStateOf(emptyList<String>()) }
+    var dificuldades by remember { mutableStateOf(emptyList<String>()) }
+    var custos by remember { mutableStateOf(emptyList<String>()) }
+    var enviandoFoto by remember { mutableStateOf(false) }
+    val seletorFoto = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            enviandoFoto = true
+            runCatching {
+                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("Não foi possível ler a imagem.")
+                ImagemRepository().enviarFoto(bytes)
+            }.onSuccess { foto = it }
+                .onFailure { Toast.makeText(context, it.message ?: "Falha ao enviar a imagem.", Toast.LENGTH_LONG).show() }
+            enviandoFoto = false
+        }
+    }
 
-    val categorias = listOf("Bolos", "Almoço", "Café", "Sobremesas", "Sopas", "Lanches")
+    LaunchedEffect(Unit) {
+        runCatching { categorias = ConteudoRepository.carregarCategoriasReceita(context).map { it.nome } }
+        runCatching { dificuldades = ConteudoRepository.carregarDificuldades(context).map { it.nome } }
+        runCatching { custos = ConteudoRepository.carregarCustos(context).map { it.nome } }
+        categoria = categorias.firstOrNull().orEmpty()
+        dificuldade = dificuldades.firstOrNull().orEmpty()
+        custo = custos.firstOrNull().orEmpty()
+    }
+
+    fun avancar() {
+        if (nome.isBlank() || descricao.isBlank() || categoria.isBlank() || dificuldade.isBlank() || custo.isBlank() || tempo.toIntOrNull() == null || porcoes.toIntOrNull() == null || foto.isBlank()) {
+            Toast.makeText(context, "Preencha os campos e adicione uma foto da receita.", Toast.LENGTH_LONG).show()
+            return
+        }
+        onNext(DadosReceitaEtapa1(nome.trim(), descricao.trim(), categoria, dificuldade, custo, tempo, porcoes, foto))
+    }
 
     Scaffold(
         containerColor = Background,
-        topBar = { NovaReceitaTopBar(onClose, onNext) },
+        topBar = { NovaReceitaTopBar(onClose, ::avancar) },
         bottomBar = { BottomBar() },
     ) { padding ->
         Column(
@@ -116,9 +160,9 @@ fun NovaReceitaScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 MediaPicker(
                     modifier = Modifier.weight(1f),
-                    label = "Toque para tirar foto",
-                    onClick = { /* TODO: abrir câmera */ },
-                    icon = { /* TODO: ícone de câmera */ },
+                    label = when { enviandoFoto -> "Enviando imagem..."; foto.isNotBlank() -> "Foto adicionada"; else -> "Toque para adicionar foto" },
+                    onClick = { seletorFoto.launch("image/*") },
+                    icon = { if (foto.isNotBlank()) AsyncImage(model = foto, contentDescription = "Foto da receita", modifier = Modifier.fillMaxSize()) },
                 )
                 MediaPicker(
                     modifier = Modifier.weight(1f),
@@ -170,7 +214,7 @@ fun NovaReceitaScreen(
                     FieldLabel("Dificuldade")
                     DropdownField(
                         value = dificuldade,
-                        options = listOf("Fácil", "Médio", "Difícil"),
+                        options = dificuldades,
                         onSelected = { dificuldade = it },
                     )
                 }
@@ -178,7 +222,7 @@ fun NovaReceitaScreen(
                     FieldLabel("Custo")
                     DropdownField(
                         value = custo,
-                        options = listOf("Econômico", "Moderado", "Caro"),
+                        options = custos,
                         onSelected = { custo = it },
                     )
                 }
@@ -208,7 +252,7 @@ fun NovaReceitaScreen(
 
             Spacer(Modifier.height(28.dp))
             Button(
-                onClick = onNext,
+                onClick = ::avancar,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(54.dp),

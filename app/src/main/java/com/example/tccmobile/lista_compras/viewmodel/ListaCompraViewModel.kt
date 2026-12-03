@@ -1,56 +1,39 @@
 package com.example.tccmobile.lista_compras.viewmodel
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.tccmobile.data.ConteudoRepository
+import kotlinx.coroutines.launch
 
 data class ItemCompra(
-    val id: Int,
-    val idReceita: Int,
+    val id: Long,
+    val idReceita: Long,
     val nome: String,
     val quantidade: String,
     val categoria: String,
     val comprado: Boolean = false
 )
+
 data class ReceitaCompra(
-    val id: Int,
+    val id: Long,
     val titulo: String,
     val foto: String? = null
 )
 
 data class ListaComprasUiState(
-
-    val receitas: List<ReceitaCompra> = listOf(
-        ReceitaCompra(1, "Frango ao Limão"),
-        ReceitaCompra(2, "Bolo de Cenoura"),
-        ReceitaCompra(3, "Risoto de Cogumelos")
-    ),
-
-    val receitaSelecionadaId: Int = 1,
-
+    val receitas: List<ReceitaCompra> = emptyList(),
+    val receitaSelecionadaId: Long = 0,
     val filtro: String = "Todos",
-
     val nomeNovoItem: String = "",
     val unidadeNovoItem: String = "",
     val quantidadeNovoItem: String = "",
-
-    val itens: List<ItemCompra> = listOf(
-
-        // Receita 1 - Frango ao Limão
-        ItemCompra(1, 1, "Filé de frango", "800g", "Carnes"),
-        ItemCompra(2, 1, "Limão", "3 un", "Frutas & Verduras"),
-        ItemCompra(4, 1, "Alho", "1 un", "Frutas & Verduras", true),
-        ItemCompra(5, 1, "Tomilho", "2 ramos", "Temperos & Ervas"),
-
-        // Receita 2 - Bolo de Cenoura
-        ItemCompra(3, 2, "Cenoura", "3 méd", "Frutas & Verduras", true),
-        ItemCompra(7, 2, "Manteiga", "200g", "Laticínios"),
-        ItemCompra(8, 2, "Leite condensado", "1 lata", "Mercearia", true),
-
-        // Receita 3 - Risoto de Cogumelos
-        ItemCompra(6, 3, "Azeite", "1 garrafa", "Temperos & Ervas", true)
-    )
+    val itens: List<ItemCompra> = emptyList(),
+    val carregando: Boolean = true,
+    val erro: String? = null
 )
 
 class ListaComprasViewModel : ViewModel() {
@@ -58,83 +41,100 @@ class ListaComprasViewModel : ViewModel() {
     var uiState by mutableStateOf(ListaComprasUiState())
         private set
 
-    private var proximoId = 9
+    private var proximoIdLocal = -1L
 
-    fun selecionarReceita(idReceita: Int) {
-        uiState = uiState.copy(
-            receitaSelecionadaId = idReceita
-        )
+    fun carregar(context: Context) {
+        if (!uiState.carregando && uiState.receitas.isNotEmpty()) return
+        viewModelScope.launch {
+            uiState = uiState.copy(carregando = true, erro = null)
+            runCatching {
+                val receitas = ConteudoRepository.listarReceitasLista(context)
+                val itens = receitas.flatMap { receita ->
+                    ConteudoRepository.listarItensLista(context, receita.id).map { item ->
+                        ItemCompra(
+                            id = item.id,
+                            idReceita = item.receitaId,
+                            nome = item.nome,
+                            quantidade = listOf(item.quantidade, item.unidade).filter(String::isNotBlank).joinToString(" "),
+                            categoria = item.categoria.ifBlank { "Mercearia" },
+                            comprado = item.comprado
+                        )
+                    }
+                }
+                receitas to itens
+            }.onSuccess { (receitas, itens) ->
+                uiState = uiState.copy(
+                    receitas = receitas.map { ReceitaCompra(it.id, it.titulo, it.foto) },
+                    receitaSelecionadaId = receitas.firstOrNull()?.id ?: 0L,
+                    itens = itens,
+                    carregando = false,
+                    erro = null
+                )
+            }.onFailure {
+                uiState = uiState.copy(carregando = false, erro = it.message ?: "Não foi possível carregar a lista.")
+            }
+        }
+    }
+
+    fun selecionarReceita(idReceita: Long) {
+        uiState = uiState.copy(receitaSelecionadaId = idReceita)
     }
 
     fun selecionarFiltro(filtro: String) {
-        uiState = uiState.copy(
-            filtro = filtro
-        )
+        uiState = uiState.copy(filtro = filtro)
     }
 
     fun atualizarNome(nome: String) {
-        uiState = uiState.copy(
-            nomeNovoItem = nome
-        )
+        uiState = uiState.copy(nomeNovoItem = nome)
     }
 
     fun atualizarUnidade(unidade: String) {
-        uiState = uiState.copy(
-            unidadeNovoItem = unidade
-        )
+        uiState = uiState.copy(unidadeNovoItem = unidade)
     }
 
     fun atualizarQuantidade(quantidade: String) {
-        uiState = uiState.copy(
-            quantidadeNovoItem = quantidade
-        )
+        uiState = uiState.copy(quantidadeNovoItem = quantidade)
     }
 
-    fun alternarItem(id: Int) {
-        uiState = uiState.copy(
-            itens = uiState.itens.map { item ->
-                if (item.id == id) {
-                    item.copy(comprado = !item.comprado)
-                } else {
-                    item
+    fun alternarItem(id: Long, context: Context) {
+        val item = uiState.itens.firstOrNull { it.id == id } ?: return
+        if (id < 0L) {
+            uiState = uiState.copy(itens = uiState.itens.map { if (it.id == id) it.copy(comprado = !it.comprado) else it })
+            return
+        }
+        viewModelScope.launch {
+            runCatching { ConteudoRepository.atualizarItemLista(context, id, !item.comprado) }
+                .onSuccess {
+                    uiState = uiState.copy(itens = uiState.itens.map { atual -> if (atual.id == id) atual.copy(comprado = !item.comprado) else atual })
                 }
-            }
-        )
+                .onFailure { uiState = uiState.copy(erro = it.message ?: "Não foi possível atualizar o item.") }
+        }
     }
 
-    fun removerItem(id: Int) {
-        uiState = uiState.copy(
-            itens = uiState.itens.filter { it.id != id }
-        )
+    fun removerItem(id: Long, context: Context) {
+        if (id < 0L) {
+            uiState = uiState.copy(itens = uiState.itens.filterNot { it.id == id })
+            return
+        }
+        viewModelScope.launch {
+            runCatching { ConteudoRepository.removerItemLista(context, id) }
+                .onSuccess { uiState = uiState.copy(itens = uiState.itens.filterNot { it.id == id }) }
+                .onFailure { uiState = uiState.copy(erro = it.message ?: "Não foi possível remover o item.") }
+        }
     }
 
     fun adicionarItem() {
-
         val nome = uiState.nomeNovoItem.trim()
-
-        if (nome.isBlank()) return
-
-        // Verifica se existe uma receita selecionada
-        if (uiState.receitas.none {
-                it.id == uiState.receitaSelecionadaId
-            }) return
-
-        val quantidade = listOf(
-            uiState.quantidadeNovoItem.trim(),
-            uiState.unidadeNovoItem.trim()
-        ).filter { it.isNotBlank() }
-            .joinToString(" ")
-
+        if (nome.isBlank() || uiState.receitas.none { it.id == uiState.receitaSelecionadaId }) return
+        val quantidade = listOf(uiState.quantidadeNovoItem.trim(), uiState.unidadeNovoItem.trim())
+            .filter(String::isNotBlank).joinToString(" ")
         val novoItem = ItemCompra(
-            id = proximoId,
+            id = proximoIdLocal--,
             idReceita = uiState.receitaSelecionadaId,
             nome = nome,
             quantidade = quantidade,
             categoria = "Mercearia"
         )
-
-        proximoId++
-
         uiState = uiState.copy(
             itens = uiState.itens + novoItem,
             nomeNovoItem = "",
@@ -143,11 +143,13 @@ class ListaComprasViewModel : ViewModel() {
         )
     }
 
-    fun limparLista() {
-        uiState = uiState.copy(
-            itens = emptyList(),
-            receitas = emptyList(),
-            receitaSelecionadaId = 0
-        )
+    fun limparLista(context: Context) {
+        viewModelScope.launch {
+            runCatching { ConteudoRepository.limparLista(context) }
+                .onSuccess {
+                    uiState = uiState.copy(itens = emptyList(), receitas = emptyList(), receitaSelecionadaId = 0L, erro = null)
+                }
+                .onFailure { uiState = uiState.copy(erro = it.message ?: "Não foi possível limpar a lista.") }
+        }
     }
 }

@@ -67,6 +67,8 @@ fun PerfilScreen(
     onAbrirComunidades: () -> Unit,
     onAbrirGeladeira: () -> Unit,
     onAbrirChefinho: () -> Unit,
+    onAbrirComunidade: (Long) -> Unit = {},
+    onAbrirOutroPerfil: (Long) -> Unit = {},
     viewModel: PerfilViewModel = viewModel()
 ) {
     val estado by viewModel.estado.collectAsState()
@@ -309,7 +311,7 @@ fun PerfilScreen(
                                         imagemUrl = comunidade.imagemUrl,
                                         titulo = comunidade.nome,
                                         subtitulo = "${comunidade.membros} membros",
-                                        onClick = {}
+                                        onClick = { onAbrirComunidade(comunidade.id) }
                                     )
                                 }
                                 AbaPerfil.RECEITAS -> estado.receitas.forEach { receita ->
@@ -378,7 +380,8 @@ fun PerfilScreen(
             carregando = listaEstado.carregando,
             erro = listaEstado.erro,
             textoVazio = if (ehSeguidores) "Ninguém segue você ainda." else "Você ainda não segue ninguém.",
-            onFechar = listaSeguidoresVm::fechar
+            onFechar = listaSeguidoresVm::fechar,
+            onAbrirPerfil = onAbrirOutroPerfil
         )
     }
 }

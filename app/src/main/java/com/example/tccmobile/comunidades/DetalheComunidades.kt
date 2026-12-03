@@ -19,6 +19,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +32,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.tccmobile.R
+import com.example.tccmobile.data.ConteudoRepository
+import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 import com.example.tccmobile.home.NavegacaoInferiorHome
 
 private val FundoComunidade = Color(0xFFFFFCF8)
@@ -40,8 +44,10 @@ private val BordaComunidade = Color(0xFFEDE2D0)
 private val TextoSecundarioComunidade = Color(0xFF9A887D)
 
 private data class MembroComunidade(
+    val id: Long,
     val nome: String,
     val iniciais: String,
+    val foto: String,
     val funcao: String,
     val receitas: Int,
     val cor: Color,
@@ -49,9 +55,11 @@ private data class MembroComunidade(
 )
 
 private data class ReceitaComunidade(
-    val id: String,
+    val id: Long,
     val nome: String,
+    val autorId: Long,
     val autor: String,
+    val fotoAutor: String,
     val iniciaisAutor: String,
     val tempo: String,
     val porcoes: String,
@@ -59,13 +67,15 @@ private data class ReceitaComunidade(
     val curtidas: Int,
     val comentarios: Int,
     val nivel: String,
-    val imagem: Int
+    val imagem: Int,
+    val imagemUrl: String
 )
 
 @Composable
 fun DetalheComunidadeScreen(
-    nomeComunidade: String,
-    onAbrirReceita: (String) -> Unit,
+    comunidadeId: Long,
+    onAbrirReceita: (Long) -> Unit,
+    onAbrirPerfil: (Long) -> Unit,
     onVoltar: () -> Unit,
     onDenunciar: () -> Unit,
     onAbrirInicio: () -> Unit,
@@ -78,85 +88,55 @@ fun DetalheComunidadeScreen(
         mutableStateOf("Receitas")
     }
 
-    var participando by remember {
-        mutableStateOf(false)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var comunidade by remember(comunidadeId) { mutableStateOf<ConteudoRepository.Comunidade?>(null) }
+    var participando by remember(comunidadeId) { mutableStateOf(false) }
+    var receitasSalvas by remember { mutableStateOf(setOf<Long>()) }
+    var membros by remember(comunidadeId) { mutableStateOf(emptyList<MembroComunidade>()) }
+    var receitas by remember(comunidadeId) { mutableStateOf(emptyList<ReceitaComunidade>()) }
+
+    LaunchedEffect(comunidadeId) {
+        runCatching { ConteudoRepository.buscarComunidade(context, comunidadeId) }.onSuccess {
+            comunidade = it
+            participando = it.participando
+        }
+        runCatching { ConteudoRepository.listarReceitasComunidade(context, comunidadeId) }.onSuccess { lista ->
+            receitas = lista.map { item ->
+                ReceitaComunidade(
+                    id = item.id,
+                    nome = item.titulo,
+                    autorId = item.usuarioId,
+                    autor = item.usuarioNome,
+                    fotoAutor = item.usuarioFoto,
+                    iniciaisAutor = item.usuarioNome.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() },
+                    tempo = item.tempo,
+                    porcoes = item.porcoes,
+                    categoria = item.custo,
+                    curtidas = item.curtidas,
+                    comentarios = item.comentarios.size,
+                    nivel = item.dificuldade,
+                    imagem = R.drawable.pao_de_queijo_vegano,
+                    imagemUrl = item.foto
+                )
+            }
+        }
+        runCatching { ConteudoRepository.listarMembrosComunidade(context, comunidadeId) }.onSuccess { lista ->
+            membros = lista.map { item ->
+                MembroComunidade(
+                    id = item.usuario.id,
+                    nome = item.usuario.nome,
+                    iniciais = item.usuario.nome.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() },
+                    foto = item.usuario.foto,
+                    funcao = if (item.usuario.id == comunidade?.criadorId) "Criador" else "Membro",
+                    receitas = item.receitas,
+                    cor = Color(0xFFC8E8DF),
+                    moderador = item.usuario.id == comunidade?.criadorId
+                )
+            }
+        }
     }
 
-    var receitasSalvas by remember {
-        mutableStateOf(setOf<String>())
-    }
-
-    val membros = remember {
-        listOf(
-            MembroComunidade(
-                "Mariana Lima",
-                "ML",
-                "Moderadora",
-                89,
-                Color(0xFFF8D9D8),
-                true
-            ),
-            MembroComunidade(
-                "Ana Costa",
-                "AC",
-                "Membro",
-                47,
-                Color(0xFFC8E8DF)
-            ),
-            MembroComunidade(
-                "Pedro Souza",
-                "PS",
-                "Membro",
-                31,
-                Color(0xFFFBE8C2)
-            ),
-            MembroComunidade(
-                "Beatriz Alves",
-                "BA",
-                "Membro",
-                65,
-                Color(0xFFD1E6EA)
-            ),
-            MembroComunidade(
-                "Carlos Ferreira",
-                "CF",
-                "Membro",
-                22,
-                Color(0xFFE5E5E5)
-            )
-        )
-    }
-
-    val receitas = remember {
-        listOf(
-            ReceitaComunidade(
-                id = "pao-de-queijo-vegano",
-                nome = "Pão de Queijo Mineiro (Vegano)",
-                autor = "Mariana Lima",
-                iniciaisAutor = "ML",
-                tempo = "30 min",
-                porcoes = "15 porções",
-                categoria = "Econômico",
-                curtidas = 482,
-                comentarios = 19,
-                nivel = "Fácil",
-                imagem = R.drawable.pao_de_queijo_vegano
-            ),
-            ReceitaComunidade(
-                id = "risoto-cogumelos-porcini",
-                nome = "Risoto de Cogumelos Porcini",
-                autor = "Mariana Lima",
-                iniciaisAutor = "ML",
-                tempo = "45 min",
-                porcoes = "2 porções",
-                categoria = "Premium",
-                curtidas = 312,
-                comentarios = 14,
-                nivel = "Médio",
-                imagem = R.drawable.risoto_cogumelos_porcini
-            )
-        )
-    }
 
     Column(
         modifier = Modifier
@@ -180,14 +160,11 @@ fun DetalheComunidadeScreen(
                         .height(235.dp)
                 ) {
 
-                    Image(
-                        painter = painterResource(
-                            R.drawable.banner_veganos_criativos
-                        ),
-                        contentDescription = "Banner da comunidade $nomeComunidade",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
+                    if (!comunidade?.banner.isNullOrBlank()) {
+                        AsyncImage(model = comunidade?.banner, contentDescription = comunidade?.nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else {
+                        Image(painter = painterResource(R.drawable.banner_veganos_criativos), contentDescription = comunidade?.nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
 
                     // DEGRADÊ PARA MANTER OS TEXTOS LEGÍVEIS
                     Box(
@@ -234,7 +211,7 @@ fun DetalheComunidadeScreen(
                             )
                     ) {
                         Text(
-                            text = nomeComunidade,
+                            text = comunidade?.nome.orEmpty(),
                             color = Color.White,
                             fontSize = 29.sp,
                             fontWeight = FontWeight.Bold
@@ -245,7 +222,7 @@ fun DetalheComunidadeScreen(
                         )
 
                         Text(
-                            text = "♟ 12.4k membros   •   ▫ 3.2k receitas",
+                            text = "♟ ${comunidade?.membros ?: 0} membros   •   ▫ ${comunidade?.receitas ?: 0} receitas",
                             color = Color.White,
                             fontSize = 13.sp
                         )
@@ -267,7 +244,7 @@ fun DetalheComunidadeScreen(
                 ) {
 
                     Text(
-                        text = "Receitas plant-based deliciosas para mostrar que vegano não come só salada! 🌱",
+                        text = comunidade?.descricao.orEmpty(),
                         color = TextoSecundarioComunidade,
                         fontSize = 14.sp,
                         lineHeight = 21.sp
@@ -315,31 +292,16 @@ fun DetalheComunidadeScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
 
-                        listOf(
-                            "AC" to Color(0xFFC8E8DF),
-                            "PS" to Color(0xFFFBE8C2),
-                            "ML" to Color(0xFFF8D9D8),
-                            "CF" to Color(0xFFE5E5E5)
-                        ).forEach { (iniciais, cor) ->
-
+                        membros.take(4).forEach { membro ->
                             Box(
-                                modifier = Modifier
-                                    .size(25.dp)
-                                    .clip(CircleShape)
-                                    .background(cor)
-                                    .border(
-                                        1.dp,
-                                        Color.White,
-                                        CircleShape
-                                    ),
+                                modifier = Modifier.size(25.dp).clip(CircleShape).background(membro.cor).border(1.dp, Color.White, CircleShape).clickable { onAbrirPerfil(membro.id) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = iniciais,
-                                    color = MarromComunidade,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                if (membro.foto.isNotBlank()) {
+                                    AsyncImage(model = membro.foto, contentDescription = membro.nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else {
+                                    Text(membro.iniciais, color = MarromComunidade, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
 
@@ -348,7 +310,7 @@ fun DetalheComunidadeScreen(
                         )
 
                         Text(
-                            text = "+12.4k outros membros",
+                            text = "+${((comunidade?.membros ?: 0) - membros.take(4).size).coerceAtLeast(0)} outros membros",
                             color = TextoSecundarioComunidade,
                             fontSize = 12.sp
                         )
@@ -366,7 +328,10 @@ fun DetalheComunidadeScreen(
 
                         Button(
                             onClick = {
-                                participando = !participando
+                                scope.launch {
+                                    runCatching { ConteudoRepository.alternarParticipacaoComunidade(context, comunidadeId, participando) }
+                                        .onSuccess { participando = !participando }
+                                }
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -493,13 +458,15 @@ fun DetalheComunidadeScreen(
                     ReceitaComunidadeCard(
                         receita = receita,
                         salvo = receitasSalvas.contains(receita.id),
+                        onAbrirPerfil = onAbrirPerfil,
                         onSalvar = {
-                            receitasSalvas =
-                                if (receitasSalvas.contains(receita.id)) {
-                                    receitasSalvas - receita.id
-                                } else {
-                                    receitasSalvas + receita.id
-                                }
+                            scope.launch {
+                                val salvo = receitasSalvas.contains(receita.id)
+                                runCatching { ConteudoRepository.alternarSalvo(context, receita.id, salvo) }
+                                    .onSuccess {
+                                        receitasSalvas = if (salvo) receitasSalvas - receita.id else receitasSalvas + receita.id
+                                    }
+                            }
                         },
                         onAbrir = {
                             onAbrirReceita(receita.id)
@@ -515,7 +482,8 @@ fun DetalheComunidadeScreen(
                 ) { membro ->
 
                     MembroComunidadeItem(
-                        membro = membro
+                        membro = membro,
+                        onClick = { onAbrirPerfil(membro.id) }
                     )
                 }
             }
@@ -537,7 +505,8 @@ private fun ReceitaComunidadeCard(
     receita: ReceitaComunidade,
     salvo: Boolean,
     onSalvar: () -> Unit,
-    onAbrir: () -> Unit
+    onAbrir: () -> Unit,
+    onAbrirPerfil: (Long) -> Unit
 ) {
     Card(
         modifier = Modifier
@@ -564,18 +533,11 @@ private fun ReceitaComunidadeCard(
                     .height(175.dp)
             ) {
 
-                Image(
-                    painter = painterResource(
-                        id = receita.imagem
-                    ),
-                    contentDescription = receita.nome,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable {
-                            onAbrir()
-                        },
-                    contentScale = ContentScale.Crop
-                )
+                if (receita.imagemUrl.isNotBlank()) {
+                    AsyncImage(model = receita.imagemUrl, contentDescription = receita.nome, modifier = Modifier.fillMaxSize().clickable { onAbrir() }, contentScale = ContentScale.Crop)
+                } else {
+                    Image(painter = painterResource(id = receita.imagem), contentDescription = receita.nome, modifier = Modifier.fillMaxSize().clickable { onAbrir() }, contentScale = ContentScale.Crop)
+                }
 
                 // DEGRADÊ PARA DESTACAR O AUTOR
                 Box(
@@ -619,18 +581,14 @@ private fun ReceitaComunidadeCard(
                 ) {
 
                     Box(
-                        modifier = Modifier
-                            .size(27.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFFE91E4D)),
+                        modifier = Modifier.size(27.dp).clip(CircleShape).background(Color(0xFFE91E4D)).clickable { if (receita.autorId > 0L) onAbrirPerfil(receita.autorId) },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = receita.iniciaisAutor,
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (receita.fotoAutor.isNotBlank()) {
+                            AsyncImage(model = receita.fotoAutor, contentDescription = receita.autor, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            Text(receita.iniciaisAutor, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
 
                     Spacer(
@@ -640,7 +598,8 @@ private fun ReceitaComunidadeCard(
                     Text(
                         text = receita.autor,
                         color = Color.White,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        modifier = Modifier.clickable { if (receita.autorId > 0L) onAbrirPerfil(receita.autorId) }
                     )
                 }
             }
@@ -772,15 +731,14 @@ private fun ReceitaComunidadeCard(
 
 @Composable
 private fun MembroComunidadeItem(
-    membro: MembroComunidade
+    membro: MembroComunidade,
+    onClick: () -> Unit
 ) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(
-                horizontal = 18.dp,
-                vertical = 5.dp
-            ),
+            .padding(horizontal = 18.dp, vertical = 5.dp)
+            .clickable { onClick() },
         shape = RoundedCornerShape(13.dp),
         colors = CardDefaults.cardColors(
             containerColor = Color.White
@@ -808,12 +766,11 @@ private fun MembroComunidadeItem(
                     .background(membro.cor),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = membro.iniciais,
-                    color = MarromComunidade,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                if (membro.foto.isNotBlank()) {
+                    AsyncImage(model = membro.foto, contentDescription = membro.nome, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Text(membro.iniciais, color = MarromComunidade, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
 
             Spacer(
