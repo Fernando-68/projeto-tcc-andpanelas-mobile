@@ -8,7 +8,8 @@ data class DadosReceitaEtapa1(
     val custo: String,
     val tempo: String,
     val porcoes: String,
-    val foto: String
+    val foto: String,
+    val video: String = ""
 )
 
 data class IngredienteReceitaForm(

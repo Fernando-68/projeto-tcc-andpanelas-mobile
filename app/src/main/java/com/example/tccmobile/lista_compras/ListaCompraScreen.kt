@@ -1,6 +1,7 @@
 package com.example.tccmobile.lista_compras
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +11,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -19,12 +22,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.tccmobile.lista_compras.viewmodel.ListaComprasViewModel
+import com.example.tccmobile.data.ConteudoRepository
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import com.example.tccmobile.ui.components.BarraNavegacao
+import com.example.tccmobile.ui.components.TelaNavegacao
 import com.example.tccmobile.lista_compras.BotaoCircular
 import com.example.tccmobile.R
-import com.example.tccmobile.home.NavegacaoInferiorHome
 
 
 @Composable
@@ -33,10 +40,19 @@ fun ListaComprasScreen(
     onAbrirInicio: () -> Unit = {},
     onAbrirBusca: () -> Unit = {},
     onAbrirComunidades: () -> Unit = {},
-    onAbrirGeladeira: () -> Unit = {}
+    onAbrirGeladeira: () -> Unit = {},
+    onAbrirChefinho: () -> Unit = {},
+    onCriarReceita: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    LaunchedEffect(Unit) { viewModel.carregar(context) }
+    val clipboard = LocalClipboardManager.current
+    val unidades = remember { mutableStateOf(emptyList<ConteudoRepository.Catalogo>()) }
+    val unidadeExpandida = remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        viewModel.carregar(context)
+        runCatching { ConteudoRepository.carregarUnidades(context) }
+            .onSuccess { unidades.value = it }
+    }
     val state = viewModel.uiState
 
     // Receita selecionada atualmente
@@ -91,7 +107,6 @@ fun ListaComprasScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(ListaComprasCores.fundo)
-            .padding(top = 30.dp)
     ) {
 
         // CABEÇALHO
@@ -99,7 +114,7 @@ fun ListaComprasScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color.White)
-                .padding(15.dp)
+                .padding(start = 15.dp, end = 15.dp, bottom = 15.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically
@@ -130,7 +145,19 @@ fun ListaComprasScreen(
 
                 BotaoCircular(
                     icone = R.drawable.share
-                ) {}
+                ) {
+                    val texto = state.receitas.joinToString("\n\n") { receita ->
+                        val itens = state.itens.filter { it.idReceita == receita.id }
+                        buildString {
+                            append(receita.titulo)
+                            itens.forEach { item ->
+                                append("\n- ${item.nome}: ${item.quantidade}")
+                                append(if (item.comprado) " (comprado)" else "")
+                            }
+                        }
+                    }
+                    clipboard.setText(AnnotatedString(texto.ifBlank { "Minha lista de compras está vazia." }))
+                }
 
                 Spacer(modifier = Modifier.width(8.dp))
 
@@ -245,20 +272,39 @@ fun ListaComprasScreen(
             Spacer(modifier = Modifier.height(10.dp))
 
             // CAMPO PARA UNIDADE
-            OutlinedTextField(
-                value = state.unidadeNovoItem,
-                onValueChange = { novaUnidade ->
-                    viewModel.atualizarUnidade(novaUnidade)
-                },
-                placeholder = {
-                    Text("Unidade medida")
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(13.dp),
-                singleLine = true
-            )
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = state.unidadeNovoItem,
+                    onValueChange = {},
+                    readOnly = true,
+                    placeholder = { Text("Unidade medida") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp),
+                    shape = RoundedCornerShape(13.dp),
+                    singleLine = true,
+                    trailingIcon = { Text("⌄") }
+                )
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clickable { unidadeExpandida.value = true }
+                )
+                DropdownMenu(
+                    expanded = unidadeExpandida.value,
+                    onDismissRequest = { unidadeExpandida.value = false }
+                ) {
+                    unidades.value.forEach { unidade ->
+                        DropdownMenuItem(
+                            text = { Text(unidade.nome) },
+                            onClick = {
+                                viewModel.atualizarUnidade(unidade.nome)
+                                unidadeExpandida.value = false
+                            }
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -271,6 +317,7 @@ fun ListaComprasScreen(
                     onValueChange = { novaQuantidade ->
                         viewModel.atualizarQuantidade(novaQuantidade)
                     },
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                     placeholder = {
                         Text("Qtd")
                     },
@@ -364,12 +411,14 @@ fun ListaComprasScreen(
             Spacer(modifier = Modifier.height(15.dp))
         }
 
-        NavegacaoInferiorHome(
-            telaSelecionada = "Lista",
+        BarraNavegacao(
+            telaSelecionada = null,
             onInicioClick = onAbrirInicio,
             onBuscarClick = onAbrirBusca,
             onComunidadesClick = onAbrirComunidades,
-            onGeladeiraClick = onAbrirGeladeira
+            onGeladeiraClick = onAbrirGeladeira,
+            onChefinhoClick = onAbrirChefinho,
+            onCriarClick = onCriarReceita
         )
     }
 }

@@ -39,7 +39,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.example.tccmobile.R
-import com.example.tccmobile.home.NavegacaoInferiorHome
+import com.example.tccmobile.ui.components.BarraNavegacao
+import com.example.tccmobile.ui.components.ReceitaCard
+import com.example.tccmobile.ui.components.TelaNavegacao
 
 private val FundoGeladeira = Color(0xFFFFFCF8)
 private val MarromGeladeira = Color(0xFF38251A)
@@ -69,7 +71,10 @@ fun GeladeiraScreen(
     onAbrirInicio: () -> Unit,
     onAbrirBusca: () -> Unit,
     onAbrirComunidades: () -> Unit,
-    onAbrirDetalheReceita: (Long) -> Unit
+    onAbrirDetalheReceita: (Long) -> Unit,
+    onAbrirPerfil: (Long) -> Unit = {},
+    onAbrirChefinho: () -> Unit = {},
+    onCriarReceita: () -> Unit = {}
 ) {
 
     val context = LocalContext.current
@@ -230,7 +235,7 @@ fun GeladeiraScreen(
                 OutlinedTextField(
                     value = ingredienteDigitado,
                     onValueChange = {
-                        ingredienteDigitado = it
+                        ingredienteDigitado = it.take(35)
                     },
                     modifier = Modifier.weight(1f),
                     placeholder = {
@@ -494,24 +499,46 @@ fun GeladeiraScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 // RECEITAS DA REFEIÇÃO SELECIONADA
-                if (receitas.isNotEmpty()) {
+                val receitasDaRefeicao = receitas.distinctBy { it.id }.filter { receita ->
+                    val categorias = receita.categorias.ifEmpty { listOf(receita.categoria) }
+                    val normalizadas = categorias.map { categoria ->
+                        java.text.Normalizer.normalize(categoria.lowercase(), java.text.Normalizer.Form.NFD)
+                            .replace("\\p{Mn}+".toRegex(), "")
+                    }
+                    val refeicao = when {
+                        normalizadas.any { it.contains("cafe da manha") } -> "Café"
+                        normalizadas.any { it.contains("almoco") } -> "Almoço"
+                        normalizadas.any { it.contains("janta") } -> "Jantar"
+                        else -> ""
+                    }
+                    refeicao == refeicaoSelecionada
+                }
 
-                    receitas.forEach { receita ->
+                if (receitasDaRefeicao.isNotEmpty()) {
 
-                        CartaoReceitaGeladeira(
-                            receita = receita,
-                            favorita = receita.salvou,
-                            onFavoritar = {
+                    receitasDaRefeicao.forEach { receita ->
+
+                        ReceitaCard(
+                            receitaId = receita.id,
+                            imagem = R.drawable.card_em_alta,
+                            imagemUrl = receita.foto,
+                            titulo = receita.titulo,
+                            categoria = if (receita.compatibilidade > 0) "${receita.compatibilidade}% COMPATÍVEL" else receita.categoria.uppercase(),
+                            tempo = receita.tempo,
+                            dificuldade = receita.dificuldade,
+                            autorNome = receita.usuarioNome,
+                            autorFoto = receita.usuarioFoto,
+                            autorId = receita.usuarioId,
+                            onClick = { onAbrirDetalheReceita(it) },
+                            onAutorClick = { if (receita.usuarioId > 0L && receita.usuarioId != 1L) onAbrirPerfil(receita.usuarioId) },
+                            salvo = receita.salvou,
+                            onSalvar = {
                                 scope.launch {
                                     runCatching { ConteudoRepository.alternarSalvo(context, receita.id, receita.salvou) }
                                         .onSuccess { receitas = receitas.map { atual -> if (atual.id == receita.id) atual.copy(salvou = !atual.salvou) else atual } }
                                 }
-                            },
-                            onClick = {
-                                onAbrirDetalheReceita(receita.id)
                             }
                         )
-
                         Spacer(modifier = Modifier.height(12.dp))
                     }
 
@@ -543,12 +570,14 @@ fun GeladeiraScreen(
         }
 
         // NAVEGAÇÃO INFERIOR FIXA
-        NavegacaoInferiorHome(
-            telaSelecionada = "Geladeira",
+        BarraNavegacao(
+            telaSelecionada = TelaNavegacao.GELADEIRA,
             onInicioClick = onAbrirInicio,
             onBuscarClick = onAbrirBusca,
             onComunidadesClick = onAbrirComunidades,
-            onGeladeiraClick = {}
+            onGeladeiraClick = {},
+            onChefinhoClick = onAbrirChefinho,
+            onCriarClick = onCriarReceita
         )
     }
 }

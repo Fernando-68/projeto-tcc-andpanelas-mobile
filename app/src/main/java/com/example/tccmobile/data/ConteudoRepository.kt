@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.text.Normalizer
 
 object ConteudoRepository {
     data class Receita(
@@ -11,6 +12,7 @@ object ConteudoRepository {
         val titulo: String,
         val descricao: String,
         val foto: String,
+        val video: String,
         val tempo: String,
         val categoria: String,
         val dificuldade: String,
@@ -26,10 +28,12 @@ object ConteudoRepository {
         val tags: List<String>,
         val curtiu: Boolean,
         val salvou: Boolean,
-        val compatibilidade: Int = 0
+        val compatibilidade: Int = 0,
+        val comunidade: String = "",
+        val categorias: List<String> = emptyList()
     )
 
-    data class Comentario(val usuarioId: Long, val nome: String, val foto: String, val texto: String)
+    data class Comentario(val id: Long, val usuarioId: Long, val nome: String, val foto: String, val texto: String)
     data class IngredienteReceita(val nome: String, val quantidade: String, val unidade: String)
     data class Usuario(val id: Long, val nome: String, val username: String, val foto: String, val descricao: String, val seguidores: Int, val segue: Boolean)
     data class Membro(val usuario: Usuario, val receitas: Int)
@@ -102,9 +106,15 @@ object ConteudoRepository {
 
     private fun mapReceita(json: JSONObject): Receita {
         val usuario = json.optJSONObject("usuario") ?: JSONObject()
-        val categorias = json.optJSONArray("categoria") ?: json.optJSONArray("categorias")
-        val categoria = categorias?.optJSONObject(0)?.string("categoria", "nome")
-            ?: categorias?.optString(0).orEmpty()
+        val categoriasJson = json.optJSONArray("categoria") ?: json.optJSONArray("categorias")
+        val categoriasNomes = buildList {
+            for (i in 0 until (categoriasJson?.length() ?: 0)) {
+                val item = categoriasJson?.opt(i)
+                val nome = if (item is JSONObject) item.string("categoria", "nome") else item?.toString().orEmpty()
+                if (nome.isNotBlank()) add(nome)
+            }
+        }
+        val categoria = categoriasNomes.firstOrNull().orEmpty()
         val dificuldade = relatedName(json.opt("dificuldade"))
         val custo = relatedName(json.opt("custo"))
         val porcao = relatedName(json.opt("porcao"))
@@ -120,6 +130,7 @@ object ConteudoRepository {
             .sortedBy { it.optInt("ordem_preparo", Int.MAX_VALUE) }
             .map { it.string("metodo_preparo", "descricao", "etapa") }
             .filter { it.isNotBlank() }
+        val comunidadeJson = json.optJSONArray("comunidade")?.optJSONObject(0) ?: json.optJSONObject("comunidade")
         val tagsArray = json.optJSONArray("tag") ?: json.optJSONArray("tags") ?: JSONArray()
         val tags = buildList {
             for (i in 0 until tagsArray.length()) {
@@ -131,6 +142,7 @@ object ConteudoRepository {
         val comentarios = arrayObjects(json.optJSONArray("comentarios") ?: JSONArray()).map { item ->
             val autor = item.optJSONObject("usuario") ?: item.optJSONObject("autor") ?: JSONObject()
             Comentario(
+                id = item.number("id", "id_comentario"),
                 usuarioId = autor.number("id", "id_usuario"),
                 nome = autor.string("nome", "username").ifBlank { "Usuário" },
                 foto = autor.string("foto_perfil", "foto", "imagem_url"),
@@ -142,6 +154,7 @@ object ConteudoRepository {
             titulo = json.string("titulo", "nome").ifBlank { "Receita" },
             descricao = json.string("descricao"),
             foto = json.string("foto", "imagem_url", "foto_url", "imagem"),
+            video = json.string("video", "video_url"),
             tempo = tempo(json.string("tempo", "tempo_preparo")),
             categoria = categoria.ifBlank { "Receita" },
             dificuldade = dificuldade.ifBlank { "Não informada" },
@@ -157,7 +170,9 @@ object ConteudoRepository {
             tags = tags,
             curtiu = json.optBoolean("curtida_pelo_usuario"),
             salvou = json.optBoolean("salvo_pelo_usuario"),
-            compatibilidade = json.optInt("compatibilidade", json.optInt("percentual_compatibilidade"))
+            compatibilidade = json.optInt("compatibilidade", json.optInt("percentual_compatibilidade")),
+            comunidade = comunidadeJson?.string("nome", "titulo").orEmpty(),
+            categorias = categoriasNomes
         )
     }
 
@@ -195,6 +210,12 @@ object ConteudoRepository {
         responseArray(request(context, "receitas/populares/semana"), "receitas", "dados", "items")
             .let(::arrayObjects).map(::mapReceita).filter { it.id > 0L }
 
+    suspend fun buscarReceitasPorCategoria(context: Context, categoriaId: Long): List<Receita> {
+        require(categoriaId > 0L)
+        return responseArray(request(context, "receitas/busca/categoria/$categoriaId"), "receitas", "dados", "items")
+            .let(::arrayObjects).map(::mapReceita).filter { it.id > 0L }
+    }
+
     suspend fun buscarReceitas(context: Context, termo: String): List<Receita> {
         val query = URLEncoder.encode(termo.trim(), "UTF-8")
         return responseArray(request(context, "receitas/busca/nome?nome=$query"), "receitas", "dados", "items")
@@ -202,9 +223,10 @@ object ConteudoRepository {
     }
 
     suspend fun buscarReceitasPorIngredientes(context: Context, ingredientes: List<String>): List<Receita> {
-        val query = ingredientes.filter { it.isNotBlank() }.joinToString(",") { URLEncoder.encode(it.trim(), "UTF-8") }
+        val query = ingredientes.filter { it.isNotBlank() }
+            .joinToString("&") { "ingredientes=${URLEncoder.encode(it.trim(), "UTF-8")}" }
         if (query.isBlank()) return emptyList()
-        return responseArray(request(context, "receitas/ingrediente/buscar?ingredientes=$query"), "receitas", "dados", "items")
+        return responseArray(request(context, "receitas/ingrediente/buscar?$query"), "receitas", "dados", "items")
             .let(::arrayObjects).map(::mapReceita).filter { it.id > 0L }
     }
 
@@ -229,7 +251,204 @@ object ConteudoRepository {
     }
 
     suspend fun comentarReceita(context: Context, id: Long, texto: String) {
+        require(texto.isNotBlank() && texto.length <= 250)
         request(context, "receitas/$id/comentarios", "POST", JSONObject().put("comentario", texto.trim()))
+    }
+
+    suspend fun editarComentario(context: Context, id: Long, texto: String) {
+        require(id > 0L && texto.isNotBlank() && texto.length <= 250)
+        request(context, "receitas/comentarios/$id", "PUT", JSONObject().put("comentario", texto.trim()))
+    }
+
+    suspend fun excluirComentario(context: Context, id: Long) {
+        require(id > 0L)
+        request(context, "receitas/comentarios/$id", "DELETE")
+    }
+
+    suspend fun excluirReceita(context: Context, id: Long) {
+        require(id > 0L)
+        request(context, "receitas/$id", "DELETE")
+    }
+
+    suspend fun atualizarReceita(context: Context, id: Long, payload: JSONObject) {
+        require(id > 0L)
+        request(context, "receitas/$id", "PUT", payload)
+    }
+
+    suspend fun denunciarReceita(context: Context, id: Long, motivo: String, detalhe: String) {
+        denunciar(context, "denuncia/receita/$id", motivo, detalhe)
+    }
+
+    suspend fun denunciarComunidade(context: Context, id: Long, motivo: String, detalhe: String) {
+        denunciar(context, "denuncia/comunidade/$id", motivo, detalhe)
+    }
+
+    private suspend fun denunciar(context: Context, path: String, motivo: String, detalhe: String) {
+        require(motivo.isNotBlank() && motivo.length <= 50 && detalhe.length <= 200)
+        request(context, path, "POST", JSONObject().put("motivo", motivo.trim()).put("detalhe", detalhe.trim()))
+    }
+
+    suspend fun sugerirReceitaChefinho(context: Context, pesquisa: String, encontrados: JSONArray): JSONObject =
+        responseObject(request(context, "receitas/busca/sugestao", "POST", JSONObject()
+            .put("pesquisa_usuario", pesquisa.trim().take(50))
+            .put("encontrados_db", JSONArray().also { destino ->
+                for (i in 0 until minOf(encontrados.length(), 50)) destino.put(encontrados.opt(i))
+            })))
+
+
+    suspend fun salvarSugestaoChefinho(context: Context, sugestao: JSONObject): Long {
+        val categorias = carregarCategoriasReceita(context)
+        val dificuldades = carregarDificuldades(context)
+        val custos = carregarCustos(context)
+        val porcoes = carregarPorcoes(context)
+        val unidades = carregarUnidades(context)
+        require(categorias.isNotEmpty() && dificuldades.isNotEmpty() && custos.isNotEmpty() && porcoes.isNotEmpty() && unidades.isNotEmpty()) {
+            "Não foi possível validar os catálogos da receita sugerida."
+        }
+
+        fun normalizar(valor: String): String = Normalizer.normalize(valor, Normalizer.Form.NFD)
+            .replace("\\p{Mn}+".toRegex(), "")
+            .trim()
+            .lowercase()
+
+        fun valoresCatalogo(valor: Any?): List<Any?> = when (valor) {
+            is JSONArray -> (0 until valor.length()).map { valor.opt(it) }
+            null, JSONObject.NULL -> emptyList()
+            else -> listOf(valor)
+        }
+
+        fun escolherCatalogo(lista: List<Catalogo>, valor: Any?, chaves: List<String>, aproximarNumero: Boolean = false): Catalogo {
+            val valores = valoresCatalogo(valor)
+            val porId = lista.firstOrNull { catalogo -> valores.any { recebido ->
+                val id = if (recebido is JSONObject) recebido.optLong("id", recebido.optLong("id_${chaves.first()}")) else recebido.toString().toLongOrNull() ?: 0L
+                id > 0L && id == catalogo.id
+            } }
+            if (porId != null) return porId
+            val nomes = valores.mapNotNull { recebido ->
+                when (recebido) {
+                    is JSONObject -> recebido.string(*chaves.toTypedArray(), "nome")
+                    null, JSONObject.NULL -> null
+                    else -> recebido.toString()
+                }
+            }.filter(String::isNotBlank)
+            val normalizarNome = fun(nome: String): String {
+                val texto = normalizar(nome)
+                return when (chaves.first()) {
+                    "dificuldade" -> if (texto == "medio") "media" else texto
+                    "tipo_custo", "custo" -> when (texto) {
+                        "baixo", "baixa", "economico" -> "economico"
+                        "medio", "media", "moderado" -> "moderado"
+                        else -> texto
+                    }
+                    else -> texto
+                }
+            }
+            val porNome = lista.firstOrNull { catalogo -> nomes.any { normalizarNome(it) == normalizarNome(catalogo.nome) } }
+            if (porNome != null) return porNome
+            if (aproximarNumero) {
+                val numero = nomes.firstNotNullOfOrNull { Regex("\\d+(?:[.,]\\d+)?").find(it)?.value?.replace(',', '.')?.toDoubleOrNull() }
+                numero?.let { valorNumero ->
+                    lista.minByOrNull { catalogo ->
+                        val numeroCatalogo = Regex("\\d+(?:[.,]\\d+)?").find(catalogo.nome)?.value?.replace(',', '.')?.toDoubleOrNull() ?: Double.MAX_VALUE
+                        kotlin.math.abs(numeroCatalogo - valorNumero)
+                    }?.let { return it }
+                }
+            }
+            throw IllegalArgumentException("Não foi possível identificar '${chaves.first()}' em uma opção cadastrada.")
+        }
+
+        val categoriasRecebidas = sugestao.opt("categorias") ?: sugestao.opt("categoria")
+        val categoriasSelecionadas = valoresCatalogo(categoriasRecebidas)
+            .map { escolherCatalogo(categorias, it, listOf("categoria")) }
+            .distinctBy { it.id }
+        require(categoriasSelecionadas.isNotEmpty()) { "A sugestão não possui uma categoria cadastrada válida." }
+        val dificuldade = escolherCatalogo(dificuldades, sugestao.opt("dificuldade"), listOf("dificuldade"))
+        val custo = escolherCatalogo(custos, sugestao.opt("custo"), listOf("tipo_custo", "custo"))
+        val porcao = escolherCatalogo(porcoes, sugestao.opt("porcao"), listOf("numero_porcao", "porcao", "quantidade"), aproximarNumero = true)
+        val ingredientesRecebidos = sugestao.optJSONArray("ingredientes") ?: JSONArray()
+        val ingredientes = JSONArray()
+        for (i in 0 until ingredientesRecebidos.length()) {
+            val item = ingredientesRecebidos.optJSONObject(i) ?: continue
+            val nome = item.string("nome", "nome_ingrediente").trim().take(35)
+            if (nome.isBlank()) continue
+            val quantidadeOriginal = item.string("quantidade").trim()
+            val unidadeRecebida = item.opt("unidade_medida") ?: item.opt("unidade") ?: item.opt("id_unidade_medida")
+            val unidadeId = when (unidadeRecebida) {
+                is JSONObject -> unidadeRecebida.optLong("id", unidadeRecebida.optLong("id_unidade_medida"))
+                null, JSONObject.NULL -> 0L
+                else -> unidadeRecebida.toString().toLongOrNull() ?: 0L
+            }
+            val unidadeNome = when (unidadeRecebida) {
+                is JSONObject -> unidadeRecebida.string("unidade", "unidade_medida", "nome", "sigla")
+                null, JSONObject.NULL -> ""
+                else -> unidadeRecebida.toString()
+            }
+            val unidadeExplicita = unidades.firstOrNull { it.id == unidadeId && unidadeId > 0L }
+                ?: unidades.firstOrNull { normalizar(it.nome) == normalizar(unidadeNome) && unidadeNome.isNotBlank() }
+            val unidadePorSufixo = unidades.sortedByDescending { it.nome.length }.firstOrNull { catalogo ->
+                catalogo.nome.isNotBlank() && Regex("\\s*${Regex.escape(catalogo.nome)}\\s*$", RegexOption.IGNORE_CASE).containsMatchIn(quantidadeOriginal)
+            }
+            val unidade = unidadeExplicita ?: unidadePorSufixo
+                ?: unidades.firstOrNull { normalizar(it.nome) == "un" }
+                ?: throw IllegalArgumentException("A unidade de '$nome' não corresponde a uma unidade cadastrada.")
+            val quantidadeTexto = quantidadeOriginal.replace(Regex("\\s*${Regex.escape(unidade.nome)}\\s*$", RegexOption.IGNORE_CASE), "").trim()
+            val quantidade = (quantidadeTexto.ifBlank { "1" }).toIntOrNull()
+            require(quantidade != null && quantidade in 1..1000) { "A quantidade de '$nome' deve estar entre 1 e 1000." }
+            ingredientes.put(JSONObject()
+                .put("nome", nome)
+                .put("quantidade", quantidade.toString())
+                .put("id_unidade_medida", unidade.id))
+        }
+        require(ingredientes.length() > 0) { "A sugestão não contém ingredientes válidos." }
+
+        val preparoRecebido = sugestao.optJSONArray("modo_preparo") ?: JSONArray()
+        val preparo = JSONArray()
+        for (i in 0 until preparoRecebido.length()) {
+            val item = preparoRecebido.opt(i)
+            val texto = if (item is JSONObject) item.string("metodo_preparo", "descricao", "etapa") else item?.toString().orEmpty()
+            if (texto.isNotBlank()) preparo.put(JSONObject().put("metodo_preparo", texto.trim().take(250)).put("ordem_preparo", preparo.length() + 1))
+        }
+        require(preparo.length() > 0) { "A sugestão não contém etapas de preparo válidas." }
+
+        val tempoInformado = sugestao.string("tempo").trim().lowercase()
+        val tempoMatch = Regex("^(\\d{1,3}):(\\d{2})(?::(\\d{2}))?$").matchEntire(tempoInformado)
+        val tempo = if (tempoMatch != null) {
+            val horas = tempoMatch.groupValues[1].toInt().coerceAtMost(999)
+            val minutos = tempoMatch.groupValues[2].toInt()
+            val segundos = tempoMatch.groupValues[3].ifBlank { "0" }.toInt().coerceAtMost(59)
+            val totalMinutos = horas * 60 + minutos
+            "%02d:%02d:%02d".format((totalMinutos / 60).coerceAtMost(999), totalMinutos % 60, segundos)
+        } else {
+            val horasInformadas = Regex("(\\d+)\\s*(?:h|hora|horas)").find(tempoInformado)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+            val minutosInformados = Regex("(\\d+)\\s*(?:m|min|minuto|minutos)").find(tempoInformado)?.groupValues?.get(1)?.toIntOrNull()
+                ?: tempoInformado.toIntOrNull() ?: 30
+            val totalMinutos = horasInformadas * 60 + minutosInformados
+            "%02d:%02d:00".format((totalMinutos / 60).coerceAtMost(999), totalMinutos % 60)
+        }
+        val fotoInformada = sugestao.string("foto").takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            ?: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c"
+        val tagsRecebidas = sugestao.optJSONArray("tags") ?: JSONArray()
+        val tags = JSONArray()
+        for (i in 0 until tagsRecebidas.length()) {
+            val tag = tagsRecebidas.opt(i)?.toString()?.trim().orEmpty().removePrefix("#").take(30)
+            if (tag.isNotBlank()) tags.put(tag)
+        }
+        val payload = JSONObject()
+            .put("titulo", sugestao.string("titulo").trim().take(50))
+            .put("descricao", sugestao.string("descricao").trim().take(200))
+            .put("tempo", tempo)
+            .put("foto", fotoInformada.take(2048))
+            .put("video", sugestao.string("video").take(2083))
+            .put("id_porcao", porcao.id)
+            .put("id_dificuldade", dificuldade.id)
+            .put("id_custo", custo.id)
+            .put("id_usuario", SessaoDataStore(context).obterIdUsuario())
+            .put("ingredientes", ingredientes)
+            .put("modo_preparo", preparo)
+            .put("tags", tags)
+            .put("categoria", JSONArray().also { array -> categoriasSelecionadas.forEach { array.put(JSONObject().put("id", it.id)) } })
+        require(payload.optString("titulo").isNotBlank()) { "A sugestão não possui um título válido." }
+        return publicarReceita(context, payload)
     }
 
     suspend fun obterMeuUsuario(context: Context): Usuario {
@@ -246,9 +465,9 @@ object ConteudoRepository {
     }
 
     suspend fun buscarUsuarios(context: Context, termo: String = ""): List<Usuario> {
-        val path = if (termo.isBlank()) "usuarios" else "usuarios/busca/username?nome=${URLEncoder.encode(termo.trim(), "UTF-8")}" 
+        val path = if (termo.isBlank()) "usuarios" else "usuarios/busca/username?nome=${URLEncoder.encode(termo.trim(), "UTF-8")}"
         return responseArray(request(context, path), "usuarios", "dados", "items")
-            .let(::arrayObjects).map(::mapUsuario).filter { it.id > 0L }
+            .let(::arrayObjects).map(::mapUsuario).filter { it.id > 1L }
     }
 
     suspend fun listarUsuariosSeguidos(context: Context, usuarioId: Long): List<Usuario> {
@@ -295,10 +514,21 @@ object ConteudoRepository {
             .let(::arrayObjects).map { Catalogo(it.number("id"), it.string("categoria_principal", "categoria", "nome")) }
             .filter { it.id > 0L && it.nome.isNotBlank() }
 
+    suspend fun atualizarComunidade(context: Context, id: Long, nome: String, descricao: String, categoriaId: Long, fotoUrl: String, bannerUrl: String) {
+        require(id > 0L)
+        val body = JSONObject()
+            .put("nome", nome.trim().take(80))
+            .put("descricao", descricao.trim().take(300))
+            .put("id_categoria_principal", categoriaId)
+            .put("foto_url", fotoUrl)
+            .put("banner_url", bannerUrl)
+        request(context, "comunidades/$id", "PUT", body)
+    }
+
     suspend fun criarComunidade(context: Context, nome: String, descricao: String, categoriaId: Long, fotoUrl: String, bannerUrl: String): Long {
         val body = JSONObject()
-            .put("nome", nome.trim())
-            .put("descricao", descricao.trim())
+            .put("nome", nome.trim().take(80))
+            .put("descricao", descricao.trim().take(300))
             .put("id_categoria_principal", categoriaId)
             .put("foto_url", fotoUrl)
             .put("banner_url", bannerUrl)

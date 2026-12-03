@@ -1,6 +1,7 @@
 package com.example.tccmobile
 
 import android.net.Uri
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -31,6 +34,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,6 +108,7 @@ class MainActivity : ComponentActivity() {
                 val contexto = LocalContext.current
                 val escopo = rememberCoroutineScope()
                 var rascunhoReceita by remember { mutableStateOf(RascunhoReceita()) }
+                var receitaEditandoId by remember { mutableStateOf<Long?>(null) }
 
                 // NAVEGAÇÃO ENTRE AS QUATRO ÁREAS PRINCIPAIS
 
@@ -122,6 +127,18 @@ class MainActivity : ComponentActivity() {
                     if (!voltou) navegarParaSecao(Routes.HOME)
                 }
 
+                Box(
+                    modifier = Modifier.fillMaxSize().pointerInput(navController) {
+                        var deslocamento = 0f
+                        var iniciouNaBorda = false
+                        detectHorizontalDragGestures(
+                            onDragStart = { iniciouNaBorda = it.x <= 48.dp.toPx(); deslocamento = 0f },
+                            onHorizontalDrag = { _, drag -> if (iniciouNaBorda) deslocamento += drag },
+                            onDragEnd = { if (iniciouNaBorda && deslocamento > 100.dp.toPx()) navController.popBackStack(); iniciouNaBorda = false; deslocamento = 0f },
+                            onDragCancel = { iniciouNaBorda = false; deslocamento = 0f }
+                        )
+                    }
+                ) {
                 NavHost(
                     navController = navController,
                     startDestination = Routes.LOGIN
@@ -267,7 +284,7 @@ class MainActivity : ComponentActivity() {
                                 onAbrirChefinho = {
                                 navegarParaSecao(Routes.CHEFINHO)
                             },
-                            onCriarReceita = { navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) },
                             onAbrirUsuario = { id -> navController.navigate(Routes.perfilUsuario(id)) }
                         )
                     }
@@ -292,7 +309,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onAbrirPerfil = { id -> navController.navigate(Routes.perfilUsuario(id)) },
                             onAbrirComunidade = { id -> navController.navigate(Routes.detalheComunidade(id)) },
-                            onCriarReceita = { navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) }
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) }
                         )
                     }
 
@@ -309,7 +326,9 @@ class MainActivity : ComponentActivity() {
                                 navegarParaSecao(Routes.GELADEIRA)
                             },
                             onCriarComunidade = { navController.navigate(Routes.CRIAR_COMUNIDADE) },
-                            onAbrirComunidade = { id -> navController.navigate(Routes.detalheComunidade(id)) }
+                            onAbrirComunidade = { id -> navController.navigate(Routes.detalheComunidade(id)) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) }
                         )
                     }
 
@@ -325,7 +344,10 @@ class MainActivity : ComponentActivity() {
                             onAbrirComunidades = {
                                 navegarParaSecao(Routes.COMUNIDADES)
                             },
-                            onAbrirDetalheReceita = { id -> navController.navigate(Routes.detalheReceita(id)) }
+                            onAbrirDetalheReceita = { id -> navController.navigate(Routes.detalheReceita(id)) },
+                            onAbrirPerfil = { id -> navController.navigate(Routes.perfilUsuario(id)) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) }
                         )
                     }
 
@@ -360,7 +382,9 @@ class MainActivity : ComponentActivity() {
                             onChefinhoClick = {
                                 navegarParaSecao(Routes.CHEFINHO)
                             },
-                            onAbrirPerfil = { id -> navController.navigate(Routes.perfilUsuario(id)) }
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) },
+                            onAbrirPerfil = { id -> navController.navigate(Routes.perfilUsuario(id)) },
+                            onEditarReceita = { id -> navController.navigate(Routes.editarReceita(id)) }
                         )
                     }
 
@@ -384,6 +408,7 @@ class MainActivity : ComponentActivity() {
                             onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
                             onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
                             onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) },
                             onAbrirComunidade = { id -> navController.navigate(Routes.detalheComunidade(id)) },
                             onAbrirOutroPerfil = { id -> navController.navigate(Routes.perfilUsuario(id)) }
                         )
@@ -409,6 +434,7 @@ class MainActivity : ComponentActivity() {
                             onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
                             onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
                             onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) },
                             onAbrirComunidade = { id -> navController.navigate(Routes.detalheComunidade(id)) },
                             onAbrirOutroPerfil = { id -> navController.navigate(Routes.perfilUsuario(id)) }
                         )
@@ -463,7 +489,9 @@ class MainActivity : ComponentActivity() {
                             onAbrirInicio = { voltarParaInicio() },
                             onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
                             onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
-                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) }
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) }
                         )
                     }
 
@@ -479,7 +507,19 @@ class MainActivity : ComponentActivity() {
                             onDenunciar = {},
                             onAbrirInicio = { voltarParaInicio() },
                             onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
-                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) }
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) },
+                            onEditarComunidade = { navController.navigate(Routes.editarComunidade(entrada.arguments?.getLong("comunidadeId") ?: 0L)) },
+                            onCompartilhar = {
+                                val id = entrada.arguments?.getLong("comunidadeId") ?: 0L
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "Comunidade Entre Panelas")
+                                    putExtra(Intent.EXTRA_TEXT, "Confira a comunidade no Entre Panelas. ID: $id")
+                                }
+                                startActivity(Intent.createChooser(intent, "Compartilhar comunidade"))
+                            }
                         )
                     }
 
@@ -504,41 +544,139 @@ class MainActivity : ComponentActivity() {
                             onAbrirInicio = { voltarParaInicio() },
                             onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
                             onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
-                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) }
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) }
                         )
+                    }
+
+
+                    composable(
+                        route = Routes.EDITAR_COMUNIDADE,
+                        arguments = listOf(navArgument("comunidadeId") { type = NavType.LongType })
+                    ) { entrada ->
+                        val comunidadeId = entrada.arguments?.getLong("comunidadeId") ?: 0L
+                        CriarComunidadeScreen(
+                            comunidadeId = comunidadeId,
+                            onVoltar = { navController.popBackStack() },
+                            onCriarComunidade = { _, _, _, _, _ -> },
+                            onSalvarEdicao = { id, nome, descricao, categoria, foto, banner ->
+                                escopo.launch {
+                                    runCatching {
+                                        val categorias = ConteudoRepository.carregarCategoriasComunidade(contexto)
+                                        val categoriaId = categorias.firstOrNull { it.nome.equals(categoria, true) }?.id
+                                            ?: error("Categoria da comunidade não encontrada.")
+                                        ConteudoRepository.atualizarComunidade(contexto, id, nome, descricao, categoriaId, foto, banner)
+                                    }.onSuccess {
+                                        navController.popBackStack()
+                                        navController.navigate(Routes.detalheComunidade(comunidadeId))
+                                    }.onFailure {
+                                        Toast.makeText(contexto, it.message ?: "Não foi possível salvar a comunidade.", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) }
+                        )
+                    }
+
+                    composable(
+                        route = Routes.EDITAR_RECEITA,
+                        arguments = listOf(navArgument("receitaId") { type = NavType.LongType })
+                    ) { entrada ->
+                        val id = entrada.arguments?.getLong("receitaId") ?: 0L
+                        var carregando by remember(id) { mutableStateOf(true) }
+                        LaunchedEffect(id) {
+                            runCatching { ConteudoRepository.buscarReceita(contexto, id) }.onSuccess { receita ->
+                                val numerosTempo = Regex("\\d+").findAll(receita.tempo).map { it.value.toInt() }.toList()
+                                val minutos = when {
+                                    receita.tempo.contains("h", true) && numerosTempo.size > 1 -> numerosTempo[0] * 60 + numerosTempo[1]
+                                    receita.tempo.contains("h", true) && numerosTempo.isNotEmpty() -> numerosTempo[0] * 60
+                                    numerosTempo.isNotEmpty() -> numerosTempo[0]
+                                    else -> 30
+                                }
+                                rascunhoReceita = RascunhoReceita(
+                                    etapa1 = com.example.tccmobile.criar_receita.DadosReceitaEtapa1(
+                                        receita.titulo, receita.descricao, receita.categoria, receita.dificuldade, receita.custo,
+                                        minutos.toString(), receita.porcoes.filter(Char::isDigit), receita.foto, receita.video
+                                    ),
+                                    ingredientes = receita.ingredientes.map { com.example.tccmobile.criar_receita.IngredienteReceitaForm(it.nome, it.unidade, it.quantidade) },
+                                    etapa3 = com.example.tccmobile.criar_receita.DadosReceitaEtapa3(receita.etapas, receita.tags, receita.comunidade.ifBlank { "Nenhuma" })
+                                )
+                                receitaEditandoId = id
+                                navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) { popUpTo(Routes.EDITAR_RECEITA) { inclusive = true } }
+                            }.onFailure {
+                                Toast.makeText(contexto, it.message ?: "Não foi possível carregar a receita.", Toast.LENGTH_LONG).show()
+                                navController.popBackStack()
+                            }
+                            carregando = false
+                        }
+                        if (carregando) {
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                androidx.compose.material3.CircularProgressIndicator()
+                            }
+                        }
                     }
 
                     composable(Routes.CRIAR_RECEITA_ETAPA1) {
                         NovaReceitaScreen(
+                            dadosIniciais = rascunhoReceita.etapa1,
                             onClose = { navController.popBackStack() },
                             onNext = { dados ->
-                                rascunhoReceita = RascunhoReceita(etapa1 = dados)
+                                rascunhoReceita = rascunhoReceita.copy(etapa1 = dados)
                                 navController.navigate(Routes.CRIAR_RECEITA_ETAPA2)
-                            }
+                            },
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) }
                         )
                     }
 
                     composable(Routes.CRIAR_RECEITA_ETAPA2) {
                         NovaReceitaIngredientesScreen(
+                            ingredientesIniciais = rascunhoReceita.ingredientes,
                             onClose = { navController.popBackStack(Routes.HOME, false) },
                             onBack = { navController.popBackStack() },
                             onNext = { ingredientes ->
                                 rascunhoReceita = rascunhoReceita.copy(ingredientes = ingredientes)
                                 navController.navigate(Routes.CRIAR_RECEITA_ETAPA3)
-                            }
+                            },
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) }
                         )
                     }
 
                     composable(Routes.CRIAR_RECEITA_ETAPA3) {
                         NovaReceitaPreparoScreen(
+                            dadosIniciais = rascunhoReceita.etapa3,
+                            modoEdicao = receitaEditandoId != null,
                             onClose = { navController.popBackStack(Routes.HOME, false) },
                             onBack = { navController.popBackStack() },
+                            onAbrirInicio = { voltarParaInicio() },
+                            onAbrirBusca = { navegarParaSecao(Routes.BUSCA) },
+                            onAbrirComunidades = { navegarParaSecao(Routes.COMUNIDADES) },
+                            onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
+                            onAbrirChefinho = { navegarParaSecao(Routes.CHEFINHO) },
                             onPublish = { etapa3 ->
                                 rascunhoReceita = rascunhoReceita.copy(etapa3 = etapa3)
                                 escopo.launch {
                                     runCatching {
                                         val dados = rascunhoReceita.etapa1 ?: error("Dados da receita não encontrados.")
                                         val finalizacao = rascunhoReceita.etapa3 ?: etapa3
+                                        val tempoMinutos = dados.tempo.toIntOrNull()?.takeIf { it in 1..720 }
+                                            ?: error("O tempo de preparo deve estar entre 1 e 720 minutos.")
                                         val categorias = ConteudoRepository.carregarCategoriasReceita(contexto)
                                         val dificuldades = ConteudoRepository.carregarDificuldades(contexto)
                                         val custos = ConteudoRepository.carregarCustos(contexto)
@@ -553,9 +691,13 @@ class MainActivity : ComponentActivity() {
                                         val userId = SessaoDataStore(contexto).obterIdUsuario()
                                         val ingredientesJson = JSONArray()
                                         rascunhoReceita.ingredientes.forEach { ingrediente ->
+                                            val nomeIngrediente = ingrediente.nome.trim().takeIf { it.isNotBlank() && it.length <= 35 }
+                                                ?: error("Informe um ingrediente com até 35 caracteres.")
+                                            val quantidade = ingrediente.quantidade.toIntOrNull()?.takeIf { it in 1..1000 }
+                                                ?: error("A quantidade dos ingredientes deve estar entre 1 e 1000.")
                                             val unidadeId = unidades.firstOrNull { it.nome.equals(ingrediente.unidade, true) }?.id
                                                 ?: error("Unidade de medida não encontrada: ${ingrediente.unidade}")
-                                            ingredientesJson.put(JSONObject().put("nome", ingrediente.nome).put("quantidade", ingrediente.quantidade).put("id_unidade_medida", unidadeId))
+                                            ingredientesJson.put(JSONObject().put("nome", nomeIngrediente).put("quantidade", quantidade.toString()).put("id_unidade_medida", unidadeId))
                                         }
                                         val etapasJson = JSONArray()
                                         finalizacao.etapas.forEachIndexed { index, texto ->
@@ -564,8 +706,9 @@ class MainActivity : ComponentActivity() {
                                         val payload = JSONObject()
                                             .put("titulo", dados.titulo)
                                             .put("descricao", dados.descricao)
-                                            .put("tempo", "${(dados.tempo.toInt() / 60).toString().padStart(2, '0')}:${(dados.tempo.toInt() % 60).toString().padStart(2, '0')}:00")
+                                            .put("tempo", "${(tempoMinutos / 60).toString().padStart(2, '0')}:${(tempoMinutos % 60).toString().padStart(2, '0')}:00")
                                             .put("foto", dados.foto)
+                                            .put("video", dados.video)
                                             .put("id_porcao", porcaoId)
                                             .put("id_dificuldade", dificuldadeId)
                                             .put("id_custo", custoId)
@@ -573,25 +716,32 @@ class MainActivity : ComponentActivity() {
                                             .put("ingredientes", ingredientesJson)
                                             .put("modo_preparo", etapasJson)
                                             .put("categoria", JSONArray().put(JSONObject().put("id", categoriaId)))
-                                        if (finalizacao.tags.isNotEmpty()) {
-                                            val tags = JSONArray()
-                                            finalizacao.tags.forEach { tags.put(JSONObject().put("nome_tag", it)) }
-                                            payload.put("tags", tags)
-                                        }
+                                        val tags = JSONArray()
+                                        finalizacao.tags.forEach { tags.put(JSONObject().put("nome_tag", it)) }
+                                        payload.put("tags", tags)
                                         if (finalizacao.comunidade != "Nenhuma") {
                                             val comunidade = ConteudoRepository.listarMinhasComunidades(contexto).firstOrNull { it.nome == finalizacao.comunidade }
                                                 ?: error("Comunidade selecionada não encontrada.")
                                             payload.put("comunidade", JSONArray().put(JSONObject().put("id", comunidade.id)))
+                                        } else if (receitaEditandoId != null) {
+                                            payload.put("comunidade", JSONArray())
                                         }
-                                        ConteudoRepository.publicarReceita(contexto, payload)
+                                        val editando = receitaEditandoId
+                                        if (editando != null) {
+                                            ConteudoRepository.atualizarReceita(contexto, editando, payload)
+                                            editando
+                                        } else {
+                                            ConteudoRepository.publicarReceita(contexto, payload)
+                                        }
                                     }.onSuccess { receitaId ->
-                                        Toast.makeText(contexto, "Receita publicada com sucesso.", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(contexto, if (receitaEditandoId != null) "Receita atualizada com sucesso." else "Receita publicada com sucesso.", Toast.LENGTH_SHORT).show()
                                         rascunhoReceita = RascunhoReceita()
+                                        receitaEditandoId = null
                                         navController.navigate(Routes.detalheReceita(receitaId)) {
                                             popUpTo(Routes.CRIAR_RECEITA_ETAPA1) { this.inclusive = true }
                                         }
                                     }.onFailure {
-                                        Toast.makeText(contexto, it.message ?: "Não foi possível publicar a receita.", Toast.LENGTH_LONG).show()
+                                        Toast.makeText(contexto, it.message ?: "Não foi possível salvar a receita.", Toast.LENGTH_LONG).show()
                                     }
                                 }
                             }
@@ -606,7 +756,8 @@ class MainActivity : ComponentActivity() {
                             onAbrirGeladeira = { navegarParaSecao(Routes.GELADEIRA) },
                             onAbrirReceita = { receitaId ->
                                 navController.navigate(Routes.detalheReceita(receitaId))
-                            }
+                            },
+                            onCriarReceita = { receitaEditandoId = null; rascunhoReceita = RascunhoReceita(); navController.navigate(Routes.CRIAR_RECEITA_ETAPA1) }
                         )
                     }
 
@@ -622,6 +773,7 @@ class MainActivity : ComponentActivity() {
                             }
                         )
                     }
+                }
                 }
             }
         }

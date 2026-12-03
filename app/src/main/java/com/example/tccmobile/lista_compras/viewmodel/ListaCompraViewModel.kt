@@ -85,7 +85,7 @@ class ListaComprasViewModel : ViewModel() {
     }
 
     fun atualizarNome(nome: String) {
-        uiState = uiState.copy(nomeNovoItem = nome)
+        uiState = uiState.copy(nomeNovoItem = nome.take(35))
     }
 
     fun atualizarUnidade(unidade: String) {
@@ -93,7 +93,10 @@ class ListaComprasViewModel : ViewModel() {
     }
 
     fun atualizarQuantidade(quantidade: String) {
-        uiState = uiState.copy(quantidadeNovoItem = quantidade)
+        val valor = quantidade.filter(Char::isDigit).take(4)
+        if (valor.isBlank() || valor.toIntOrNull()?.let { it in 1..1000 } == true) {
+            uiState = uiState.copy(quantidadeNovoItem = valor)
+        }
     }
 
     fun alternarItem(id: Long, context: Context) {
@@ -125,9 +128,9 @@ class ListaComprasViewModel : ViewModel() {
 
     fun adicionarItem() {
         val nome = uiState.nomeNovoItem.trim()
-        if (nome.isBlank() || uiState.receitas.none { it.id == uiState.receitaSelecionadaId }) return
-        val quantidade = listOf(uiState.quantidadeNovoItem.trim(), uiState.unidadeNovoItem.trim())
-            .filter(String::isNotBlank).joinToString(" ")
+        val quantidadeNumerica = uiState.quantidadeNovoItem.toIntOrNull()
+        if (nome.isBlank() || uiState.unidadeNovoItem.isBlank() || (quantidadeNumerica == null || quantidadeNumerica !in 1..1000) || uiState.receitas.none { it.id == uiState.receitaSelecionadaId }) return
+        val quantidade = "${quantidadeNumerica} ${uiState.unidadeNovoItem}"
         val novoItem = ItemCompra(
             id = proximoIdLocal--,
             idReceita = uiState.receitaSelecionadaId,

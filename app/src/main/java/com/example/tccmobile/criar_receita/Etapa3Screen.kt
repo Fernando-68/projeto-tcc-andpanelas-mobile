@@ -42,6 +42,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import com.example.tccmobile.data.ConteudoRepository
+import com.example.tccmobile.ui.components.BarraNavegacao
+import com.example.tccmobile.ui.components.TelaNavegacao
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -90,15 +92,28 @@ fun NovaReceitaPreparoScreen(
     onClose: () -> Unit = {},
     onBack: () -> Unit = {},
     onPublish: (DadosReceitaEtapa3) -> Unit = {},
+    dadosIniciais: DadosReceitaEtapa3? = null,
+    modoEdicao: Boolean = false,
+    onAbrirInicio: () -> Unit = {},
+    onAbrirBusca: () -> Unit = {},
+    onAbrirComunidades: () -> Unit = {},
+    onAbrirGeladeira: () -> Unit = {},
+    onAbrirChefinho: () -> Unit = {},
+    onCriarReceita: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val passos = remember { mutableStateListOf(PassoForm(1)) }
-    var nextId by remember { mutableIntStateOf(2) }
+    val passos = remember(dadosIniciais) {
+        mutableStateListOf<PassoForm>().apply {
+            val etapas = dadosIniciais?.etapas.orEmpty().ifEmpty { listOf("") }
+            etapas.forEachIndexed { index, texto -> add(PassoForm(index + 1, texto)) }
+        }
+    }
+    var nextId by remember(dadosIniciais) { mutableIntStateOf(passos.size + 1) }
 
     var tagInput by remember { mutableStateOf("") }
-    val tags = remember { mutableStateListOf<String>() }
+    val tags = remember(dadosIniciais) { mutableStateListOf<String>().apply { dadosIniciais?.tags.orEmpty().forEach { add(it.removePrefix("#").take(30)) } } }
 
-    var comunidade by remember { mutableStateOf("Nenhuma") }
+    var comunidade by remember(dadosIniciais) { mutableStateOf(dadosIniciais?.comunidade ?: "Nenhuma") }
     var comunidades by remember { mutableStateOf(listOf("Nenhuma")) }
 
     LaunchedEffect(Unit) {
@@ -114,14 +129,24 @@ fun NovaReceitaPreparoScreen(
 
     fun addTag() {
         val tag = tagInput.trim()
-        if (tag.isNotEmpty() && tag !in tags) tags.add(tag)
+        if (tag.isNotEmpty() && tag !in tags) tags.add(tag.removePrefix("#").take(30))
         tagInput = ""
     }
 
     Scaffold(
         containerColor = Background,
         topBar = { TopBar(onClose = onClose) },
-        bottomBar = { BottomBar() },
+        bottomBar = {
+            BarraNavegacao(
+                telaSelecionada = null,
+                onInicioClick = onAbrirInicio,
+                onBuscarClick = onAbrirBusca,
+                onComunidadesClick = onAbrirComunidades,
+                onGeladeiraClick = onAbrirGeladeira,
+                onChefinhoClick = onAbrirChefinho,
+                onCriarClick = onCriarReceita
+            )
+        },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -152,7 +177,7 @@ fun NovaReceitaPreparoScreen(
                             texto = passo.texto,
                             onTextoChange = { novo ->
                                 val i = passos.indexOfFirst { it.id == passo.id }
-                                if (i >= 0) passos[i] = passo.copy(texto = novo)
+                                if (i >= 0) passos[i] = passo.copy(texto = novo.take(250))
                             },
                         )
                     }
@@ -177,7 +202,7 @@ fun NovaReceitaPreparoScreen(
             ) {
                 SingleLineField(
                     value = tagInput,
-                    onValueChange = { tagInput = it },
+                    onValueChange = { tagInput = it.take(30) },
                     placeholder = "Ex: bolo, cafe, facil...",
                     borderColor = BorderLight,
                     modifier = Modifier.weight(1f),
@@ -254,7 +279,7 @@ fun NovaReceitaPreparoScreen(
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color.White),
                 ) {
-                    Text("Publicar receita", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(if (modoEdicao) "Salvar" else "Publicar receita", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.height(32.dp))
@@ -457,61 +482,6 @@ private fun StepIndicator(currentStep: Int, totalSteps: Int) {
                     .background(if (index < currentStep) Green else Sand)
             )
         }
-    }
-}
-
-// ---------- Bottom bar ----------
-@Composable
-private fun BottomBar() {
-    Box(Modifier.fillMaxWidth()) {
-        Surface(color = Background, modifier = Modifier.fillMaxWidth()) {
-            Column {
-                HorizontalDivider(color = BorderLight)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BottomItem(Modifier.weight(1f), "Início") { /* TODO: ícone home */ }
-                    BottomItem(Modifier.weight(1f), "Buscar") { /* TODO: ícone busca */ }
-                    Spacer(Modifier.weight(0.8f)) // espaço do botão central
-                    BottomItem(Modifier.weight(1.2f), "Comunidades") { /* TODO: ícone comunidades */ }
-                    BottomItem(Modifier.weight(1f), "Geladeira") { /* TODO: ícone geladeira */ }
-                }
-            }
-        }
-        FloatingActionButton(
-            onClick = { /* TODO: nova receita */ },
-            shape = CircleShape,
-            containerColor = Green,
-            contentColor = Color.White,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-26).dp)
-                .size(64.dp),
-        ) {
-            Box(Modifier.size(30.dp)) {
-                // TODO: ícone de "+"
-            }
-        }
-    }
-}
-
-@Composable
-private fun BottomItem(
-    modifier: Modifier,
-    label: String,
-    icon: @Composable () -> Unit,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(28.dp)) { icon() }
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = Hint, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 

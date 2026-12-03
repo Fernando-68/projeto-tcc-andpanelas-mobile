@@ -59,6 +59,9 @@ fun EditarPerfilScreen(
     val seletorCapa = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let(viewModel::selecionarBanner)
     }
+    val seletorFoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        uri?.let(viewModel::selecionarFoto)
+    }
 
     LaunchedEffect(estado.erro) {
         estado.erro?.let {
@@ -132,7 +135,7 @@ fun EditarPerfilScreen(
                     if (estado.enviandoBanner) {
                         CircularProgressIndicator(color = PerfilVerdeEscuro)
                     } else {
-                        Text(text = "🖼", fontSize = 22.sp)
+                        Text(text = if (estado.bannerUrl.isBlank()) "Adicionar banner" else "🖼", fontSize = 22.sp)
                     }
                     Box(
                         modifier = Modifier
@@ -158,15 +161,21 @@ fun EditarPerfilScreen(
                         .size(96.dp)
                         .clip(CircleShape)
                         .background(PerfilAvatarFundo)
-                        .border(2.dp, PerfilVerde, CircleShape),
+                        .border(2.dp, PerfilVerde, CircleShape)
+                    .clickable { seletorFoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = iniciaisDoNome(estado.nome),
-                        color = PerfilVerdeEscuro,
-                        fontSize = 28.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    if (estado.fotoPerfilUrl.isNotBlank()) {
+                        AsyncImage(model = estado.fotoPerfilUrl, contentDescription = "Foto de perfil", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    } else {
+                        Text(
+                            text = iniciaisDoNome(estado.nome),
+                            color = PerfilVerdeEscuro,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                    if (estado.enviandoFoto) CircularProgressIndicator(color = PerfilVerdeEscuro)
                 }
             }
 

@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import com.example.tccmobile.ui.components.ReceitaCard
 import com.example.tccmobile.ui.components.ReceitaMiniCard
 import com.example.tccmobile.ui.components.TelaNavegacao
 import com.example.tccmobile.ui.theme.PlayfairDisplay
+import kotlinx.coroutines.launch
 
 private val FundoHome = Color(0xFFFFFCF8)
 private val MarromHome = Color(0xFF38251A)
@@ -83,8 +85,25 @@ fun HomeScreen(
     var receitas by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
     var receitasSeguindo by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
     var populares by remember { mutableStateOf(emptyList<ConteudoRepository.Receita>()) }
+    var popularesPorCategoria by remember { mutableStateOf(emptyList<CategoriaPopularHome>()) }
+    val escopo = rememberCoroutineScope()
     var fotoPerfil by remember { mutableStateOf("") }
     var iniciaisPerfil by remember { mutableStateOf("U") }
+
+    fun alternarSalvo(receita: ConteudoRepository.Receita) {
+        escopo.launch {
+            runCatching { ConteudoRepository.alternarSalvo(context, receita.id, receita.salvou) }
+                .onSuccess {
+                    val atualizado = receita.copy(salvou = !receita.salvou)
+                    receitas = receitas.map { if (it.id == receita.id) atualizado else it }
+                    receitasSeguindo = receitasSeguindo.map { if (it.id == receita.id) atualizado else it }
+                    populares = populares.map { if (it.id == receita.id) atualizado else it }
+                    popularesPorCategoria = popularesPorCategoria.map { grupo ->
+                        grupo.copy(receitas = grupo.receitas.map { if (it.id == receita.id) atualizado else it })
+                    }
+                }
+        }
+    }
 
     LaunchedEffect(Unit) {
         val usuario = runCatching { ConteudoRepository.obterMeuUsuario(context) }.getOrNull()
@@ -101,6 +120,14 @@ fun HomeScreen(
         }
         runCatching { populares = ConteudoRepository.listarPopulares(context) }
         if (populares.isEmpty()) populares = receitas
+        runCatching {
+            popularesPorCategoria = ConteudoRepository.carregarCategoriasReceita(context).map { categoria ->
+                CategoriaPopularHome(
+                    nome = categoria.nome,
+                    receitas = ConteudoRepository.buscarReceitasPorCategoria(context, categoria.id).take(4)
+                )
+            }.filter { it.receitas.isNotEmpty() }
+        }
     }
 
     Column(
@@ -144,7 +171,8 @@ fun HomeScreen(
                     ReceitaSeguindoHome(
                         receitas = receitasSeguindo,
                         onAbrirReceita = onAbrirDetalheReceita,
-                        onAbrirUsuario = onAbrirUsuario
+                        onAbrirUsuario = onAbrirUsuario,
+                        onSalvar = ::alternarSalvo
                     )
                 }
 
@@ -153,8 +181,10 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.height(30.dp))
 
                     ReceitasPopularesHome(
-                        receitas = populares,
-                        onAbrirReceita = onAbrirDetalheReceita
+                        categorias = popularesPorCategoria,
+                        onAbrirReceita = onAbrirDetalheReceita,
+                        onAbrirUsuario = onAbrirUsuario,
+                        onSalvar = ::alternarSalvo
                     )
                 }
 
@@ -165,7 +195,8 @@ fun HomeScreen(
                     ReceitasDaSemanaHome(
                         receitas = populares,
                         onAbrirReceita = onAbrirDetalheReceita,
-                        onAbrirUsuario = onAbrirUsuario
+                        onAbrirUsuario = onAbrirUsuario,
+                        onSalvar = ::alternarSalvo
                     )
                 }
 
@@ -176,7 +207,8 @@ fun HomeScreen(
                     ReceitaDoDiaHome(
                         receita = populares.firstOrNull() ?: receitas.firstOrNull(),
                         onAbrirReceita = onAbrirDetalheReceita,
-                        onAbrirUsuario = onAbrirUsuario
+                        onAbrirUsuario = onAbrirUsuario,
+                        onSalvar = ::alternarSalvo
                     )
 
                     Spacer(modifier = Modifier.height(28.dp))
@@ -531,7 +563,8 @@ private fun AbaHome(
 private fun ReceitaSeguindoHome(
     receitas: List<ConteudoRepository.Receita>,
     onAbrirReceita: (Long) -> Unit,
-    onAbrirUsuario: (Long) -> Unit
+    onAbrirUsuario: (Long) -> Unit,
+    onSalvar: (ConteudoRepository.Receita) -> Unit
 ) {
     if (receitas.isEmpty()) {
         Text(
@@ -555,7 +588,9 @@ private fun ReceitaSeguindoHome(
                     autorFoto = receita.usuarioFoto,
                     autorId = receita.usuarioId,
                     onClick = onAbrirReceita,
-                    onAutorClick = { if (receita.usuarioId > 0L) onAbrirUsuario(receita.usuarioId) }
+                    onAutorClick = { if (receita.usuarioId > 0L && receita.usuarioId != 1L) onAbrirUsuario(receita.usuarioId) },
+                    salvo = receita.salvou,
+                    onSalvar = { onSalvar(receita) }
                 )
                 Spacer(modifier = Modifier.height(14.dp))
             }
@@ -563,46 +598,51 @@ private fun ReceitaSeguindoHome(
     }
 }
 
+private data class CategoriaPopularHome(
+    val nome: String,
+    val receitas: List<ConteudoRepository.Receita>
+)
+
 @Composable
 private fun ReceitasPopularesHome(
-    receitas: List<ConteudoRepository.Receita>,
-    onAbrirReceita: (Long) -> Unit
+    categorias: List<CategoriaPopularHome>,
+    onAbrirReceita: (Long) -> Unit,
+    onAbrirUsuario: (Long) -> Unit,
+    onSalvar: (ConteudoRepository.Receita) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = "Populares da Semana",
-                color = MarromHome,
-                fontFamily = PlayfairDisplay,
-                fontWeight = FontWeight.Bold,
-                fontSize = 23.sp
-            )
-        }
-        Spacer(modifier = Modifier.height(22.dp))
-        receitas.take(4).chunked(2).forEachIndexed { index, grupo ->
-            if (index > 0) Spacer(modifier = Modifier.height(14.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                grupo.forEach { receita ->
-                    ReceitaPopularCardHome(
-                        modifier = Modifier.weight(1f),
+        categorias.forEach { categoria ->
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = categoria.nome,
+                    color = MarromHome,
+                    fontFamily = PlayfairDisplay,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 23.sp,
+                    modifier = Modifier.padding(horizontal = 28.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+                categoria.receitas.forEach { receita ->
+                    ReceitaCard(
                         receitaId = receita.id,
-                        imagem = R.drawable.frango_ao_limao,
+                        imagem = R.drawable.frango_ao_limao_siciliano,
                         imagemUrl = receita.foto,
-                        nome = receita.titulo,
+                        titulo = receita.titulo,
+                        categoria = receita.categoria.uppercase(),
                         tempo = receita.tempo,
-                        porcoes = receita.porcoes,
-                        onClick = onAbrirReceita
+                        dificuldade = receita.dificuldade,
+                        autorNome = receita.usuarioNome,
+                        autorFoto = receita.usuarioFoto,
+                        autorId = receita.usuarioId,
+                        onClick = onAbrirReceita,
+                        onAutorClick = { if (receita.usuarioId > 0L && receita.usuarioId != 1L) onAbrirUsuario(receita.usuarioId) },
+                        salvo = receita.salvou,
+                        onSalvar = { onSalvar(receita) }
                     )
+                    Spacer(modifier = Modifier.height(14.dp))
                 }
-                repeat(2 - grupo.size) { Spacer(modifier = Modifier.weight(1f)) }
             }
+            Spacer(modifier = Modifier.height(18.dp))
         }
     }
 }
@@ -611,27 +651,37 @@ private fun ReceitasPopularesHome(
 private fun ReceitasDaSemanaHome(
     receitas: List<ConteudoRepository.Receita>,
     onAbrirReceita: (Long) -> Unit,
-    onAbrirUsuario: (Long) -> Unit
+    onAbrirUsuario: (Long) -> Unit,
+    onSalvar: (ConteudoRepository.Receita) -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 28.dp)) {
+    Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = "Pódio de Receitas 🏆",
             color = MarromHome,
             fontFamily = PlayfairDisplay,
             fontSize = 25.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 28.dp)
         )
         Spacer(modifier = Modifier.height(22.dp))
-        receitas.getOrNull(0)?.let { ReceitaCampeaHome(it, onAbrirReceita, onAbrirUsuario) }
-        receitas.drop(1).take(2).forEachIndexed { index, receita ->
-            Spacer(modifier = Modifier.height(14.dp))
-            ReceitaRankingCompactaHome(
-                receita = receita,
-                imagem = if (index == 0) R.drawable.moqueca_baiana else R.drawable.picanha_na_brasa_com_alho,
-                posicao = if (index == 0) "#2 LUGAR · PRATA" else "#3 LUGAR · BRONZE",
-                corPosicao = if (index == 0) Color(0xffb0b0b0) else Color(0xffcd7f32),
-                onClick = onAbrirReceita
+        receitas.take(3).forEach { receita ->
+            ReceitaCard(
+                receitaId = receita.id,
+                imagem = R.drawable.frango_ao_limao_siciliano,
+                imagemUrl = receita.foto,
+                titulo = receita.titulo,
+                categoria = receita.categoria.uppercase(),
+                tempo = receita.tempo,
+                dificuldade = receita.dificuldade,
+                autorNome = receita.usuarioNome,
+                autorFoto = receita.usuarioFoto,
+                autorId = receita.usuarioId,
+                onClick = onAbrirReceita,
+                onAutorClick = { if (receita.usuarioId > 0L && receita.usuarioId != 1L) onAbrirUsuario(receita.usuarioId) },
+                salvo = receita.salvou,
+                onSalvar = { onSalvar(receita) }
             )
+            Spacer(modifier = Modifier.height(14.dp))
         }
     }
 }
@@ -709,7 +759,7 @@ private fun ReceitaCampeaHome(
             // AUTOR
 
             Row(
-                modifier = Modifier.clickable { if (receita.usuarioId > 0L) onAbrirUsuario(receita.usuarioId) },
+                modifier = Modifier.clickable { if (receita.usuarioId > 0L && receita.usuarioId != 1L) onAbrirUsuario(receita.usuarioId) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -1023,75 +1073,28 @@ private fun ReceitaPopularCardHome(
 private fun ReceitaDoDiaHome(
     receita: ConteudoRepository.Receita?,
     onAbrirReceita: (Long) -> Unit,
-    onAbrirUsuario: (Long) -> Unit
+    onAbrirUsuario: (Long) -> Unit,
+    onSalvar: (ConteudoRepository.Receita) -> Unit
 ) {
     if (receita == null) return
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 28.dp)
-            .height(230.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable { onAbrirReceita(receita.id) }
-    ) {
-
-        if (receita.foto.isNotBlank()) {
-            AsyncImage(model = receita.foto, contentDescription = receita.titulo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        } else {
-            Image(painter = painterResource(R.drawable.receita_do_dia), contentDescription = receita.titulo, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.32f))
-        )
-
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(14.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xffffc928))
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = "Receita do Dia",
-                color = MarromHome,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(
-                    start = 20.dp,
-                    end = 16.dp,
-                    bottom = 18.dp
-                )
-        ) {
-            Text(
-                text = receita.titulo,
-                color = Color.White,
-                fontFamily = PlayfairDisplay,
-                fontSize = 21.sp,
-                fontWeight = FontWeight.Bold
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Text(
-                text = "por ${receita.usuarioNome}",
-                color = Color.White.copy(alpha = 0.9f),
-                fontSize = 14.sp,
-                modifier = Modifier.clickable { if (receita.usuarioId > 0L) onAbrirUsuario(receita.usuarioId) }
-            )
-        }
-    }
+    ReceitaCard(
+        receitaId = receita.id,
+        imagem = R.drawable.receita_do_dia,
+        imagemUrl = receita.foto,
+        titulo = receita.titulo,
+        categoria = receita.categoria.uppercase(),
+        tempo = receita.tempo,
+        dificuldade = receita.dificuldade,
+        autorNome = receita.usuarioNome,
+        autorFoto = receita.usuarioFoto,
+        autorId = receita.usuarioId,
+        onClick = onAbrirReceita,
+        onAutorClick = { if (receita.usuarioId > 0L && receita.usuarioId != 1L) onAbrirUsuario(receita.usuarioId) },
+        salvo = receita.salvou,
+        onSalvar = { onSalvar(receita) }
+    )
 }
+
 @Composable
 private fun ReceitasRapidasHome(
     receitas: List<ConteudoRepository.Receita>,
@@ -1218,175 +1221,32 @@ private fun ReceitaCardHome(
 }
 
 
-// NAVEGAÇÃO INFERIOR
-
-
 @Composable
 fun NavegacaoInferiorHome(
     telaSelecionada: String,
     onInicioClick: () -> Unit,
     onBuscarClick: () -> Unit,
     onComunidadesClick: () -> Unit,
-    onGeladeiraClick: () -> Unit
+    onGeladeiraClick: () -> Unit,
+    onChefinhoClick: () -> Unit = {},
+    onCriarClick: () -> Unit = {}
 ) {
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(FundoHome)
-    ) {
-
-        // LINHA DIVISÓRIA
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(BordaHome)
-        )
-
-        // ÁREA DA NAVEGAÇÃO
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(76.dp)
-        ) {
-
-            // QUATRO ITENS DISTRIBUÍDOS IGUALMENTE
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(76.dp)
-                    .offset(y = (-8).dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-
-                // INÍCIO
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ItemNavegacaoHome(
-                        imagem = R.drawable.home,
-                        texto = "Início",
-                        selecionado = telaSelecionada == "Início",
-                        onClick = onInicioClick
-                    )
-                }
-
-                // BUSCAR
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .offset(x = (-12).dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ItemNavegacaoHome(
-                        imagem = R.drawable.lupa,
-                        texto = "Buscar",
-                        selecionado = telaSelecionada == "Buscar",
-                        onClick = onBuscarClick
-                    )
-                }
-
-                // COMUNIDADES
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .offset(x = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ItemNavegacaoHome(
-                        imagem = R.drawable.users_alter,
-                        texto = "Comunidades",
-                        selecionado = telaSelecionada == "Comunidades",
-                        onClick = onComunidadesClick
-                    )
-                }
-
-                // GELADEIRA
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ItemNavegacaoHome(
-                        imagem = R.drawable.geladeira,
-                        texto = "Geladeira",
-                        selecionado = telaSelecionada == "Geladeira",
-                        onClick = onGeladeiraClick
-                    )
-                }
-            }
-
-            // BOTÃO CENTRAL DE ADIÇÃO
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .offset(y = (-34).dp)
-                    .size(46.dp)
-                    .background(
-                        VerdeHome,
-                        CircleShape
-                    )
-                    .clickable {
-                        // Ação de adicionar será implementada depois.
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "+",
-                    color = Color.White,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Light
-                )
-            }
-        }
-    }
-}
-
-
-
-@Composable
-private fun ItemNavegacaoHome(
-    imagem: Int,
-    texto: String,
-    selecionado: Boolean = false,
-    onClick: () -> Unit = {}
-) {
-    Column(
-        modifier = Modifier.clickable {
-            onClick()
+    BarraNavegacao(
+        telaSelecionada = when (telaSelecionada) {
+            "Início" -> TelaNavegacao.INICIO
+            "Buscar" -> TelaNavegacao.BUSCAR
+            "Comunidades" -> TelaNavegacao.COMUNIDADES
+            "Geladeira" -> TelaNavegacao.GELADEIRA
+            "Chefinho", "Chefinho IA" -> TelaNavegacao.CHEFINHO
+            else -> null
         },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-
-        // ÍCONE
-
-        Image(
-            painter = painterResource(imagem),
-            contentDescription = texto,
-            modifier = Modifier.size(20.dp),
-            contentScale = ContentScale.Fit,
-            colorFilter = ColorFilter.tint(
-                if (selecionado) VerdeHome else CinzaHome
-            )
-        )
-
-        Spacer(modifier = Modifier.height(3.dp))
-
-        // TEXTO
-
-        Text(
-            text = texto,
-            color = if (selecionado) VerdeHome else CinzaHome,
-            fontSize = 11.sp,
-            fontWeight = if (selecionado) {
-                FontWeight.SemiBold
-            } else {
-                FontWeight.Normal
-            }
-        )
-    }
+        onInicioClick = onInicioClick,
+        onBuscarClick = onBuscarClick,
+        onComunidadesClick = onComunidadesClick,
+        onGeladeiraClick = onGeladeiraClick,
+        onChefinhoClick = onChefinhoClick,
+        onCriarClick = onCriarClick
+    )
 }
 
 

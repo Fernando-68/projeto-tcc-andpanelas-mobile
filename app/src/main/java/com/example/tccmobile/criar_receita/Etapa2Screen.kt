@@ -40,6 +40,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
 import com.example.tccmobile.data.ConteudoRepository
+import com.example.tccmobile.ui.components.BarraNavegacao
+import com.example.tccmobile.ui.components.TelaNavegacao
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -85,9 +87,20 @@ fun NovaReceitaIngredientesScreen(
     onClose: () -> Unit = {},
     onBack: () -> Unit = {},
     onNext: (List<IngredienteReceitaForm>) -> Unit = {},
+    ingredientesIniciais: List<IngredienteReceitaForm> = emptyList(),
+    onAbrirInicio: () -> Unit = {},
+    onAbrirBusca: () -> Unit = {},
+    onAbrirComunidades: () -> Unit = {},
+    onAbrirGeladeira: () -> Unit = {},
+    onAbrirChefinho: () -> Unit = {},
+    onCriarReceita: () -> Unit = {}
 ) {
-    val ingredientes = remember { mutableStateListOf<IngredienteForm>() }
-    var nextId by remember { mutableIntStateOf(1) }
+    val ingredientes = remember(ingredientesIniciais) {
+        mutableStateListOf<IngredienteForm>().apply {
+            ingredientesIniciais.forEachIndexed { index, ingrediente -> add(IngredienteForm(index + 1, ingrediente.nome, ingrediente.unidade, ingrediente.quantidade)) }
+        }
+    }
+    var nextId by remember(ingredientesIniciais) { mutableIntStateOf(ingredientesIniciais.size + 1) }
     val context = LocalContext.current
     var unidades by remember { mutableStateOf(emptyList<String>()) }
 
@@ -95,14 +108,24 @@ fun NovaReceitaIngredientesScreen(
         runCatching { unidades = ConteudoRepository.carregarUnidades(context).map { it.nome } }
     }
     fun avancar() {
-        val preenchidos = ingredientes.filter { it.nome.isNotBlank() && it.unidade.isNotBlank() && it.quantidade.isNotBlank() }
+        val preenchidos = ingredientes.filter { it.nome.isNotBlank() && it.unidade.isNotBlank() && it.quantidade.toIntOrNull()?.let { quantidade -> quantidade in 1..1000 } == true }
         if (preenchidos.isNotEmpty()) onNext(preenchidos.map { IngredienteReceitaForm(it.nome.trim(), it.unidade.trim(), it.quantidade.trim()) })
     }
 
     Scaffold(
         containerColor = Background,
         topBar = { TopBar(onClose = onClose, onNext = ::avancar) },
-        bottomBar = { BottomBar() },
+        bottomBar = {
+            BarraNavegacao(
+                telaSelecionada = null,
+                onInicioClick = onAbrirInicio,
+                onBuscarClick = onAbrirBusca,
+                onComunidadesClick = onAbrirComunidades,
+                onGeladeiraClick = onAbrirGeladeira,
+                onChefinhoClick = onAbrirChefinho,
+                onCriarClick = onCriarReceita
+            )
+        },
     ) { padding ->
         Column(
             modifier = Modifier
@@ -203,7 +226,7 @@ private fun IngredienteRow(
     ) {
         CompactField(
             value = item.nome,
-            onValueChange = { onChange(item.copy(nome = it)) },
+            onValueChange = { onChange(item.copy(nome = it.take(35))) },
             modifier = Modifier.weight(1.5f),
             placeholder = "Ingrediente",
         )
@@ -215,7 +238,10 @@ private fun IngredienteRow(
         )
         CompactField(
             value = item.quantidade,
-            onValueChange = { onChange(item.copy(quantidade = it)) },
+            onValueChange = { valor ->
+                val quantidade = valor.filter(Char::isDigit).take(4)
+                onChange(item.copy(quantidade = quantidade.takeIf { it.isBlank() || (it.toIntOrNull()?.let { numero -> numero in 1..1000 } == true) }.orEmpty()))
+            },
             modifier = Modifier.weight(1f),
             placeholder = "Qtd.",
         )
@@ -371,61 +397,6 @@ private fun StepIndicator(currentStep: Int, totalSteps: Int) {
                     .background(if (index < currentStep) Green else Sand)
             )
         }
-    }
-}
-
-// ---------- Bottom bar ----------
-@Composable
-private fun BottomBar() {
-    Box(Modifier.fillMaxWidth()) {
-        Surface(color = Background, modifier = Modifier.fillMaxWidth()) {
-            Column {
-                HorizontalDivider(color = BorderLight)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BottomItem(Modifier.weight(1f), "Início") { /* TODO: ícone home */ }
-                    BottomItem(Modifier.weight(1f), "Buscar") { /* TODO: ícone busca */ }
-                    Spacer(Modifier.weight(0.8f)) // espaço do botão central
-                    BottomItem(Modifier.weight(1.2f), "Comunidades") { /* TODO: ícone comunidades */ }
-                    BottomItem(Modifier.weight(1f), "Geladeira") { /* TODO: ícone geladeira */ }
-                }
-            }
-        }
-        FloatingActionButton(
-            onClick = { /* TODO: nova receita */ },
-            shape = CircleShape,
-            containerColor = Green,
-            contentColor = Color.White,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .offset(y = (-26).dp)
-                .size(64.dp),
-        ) {
-            Box(Modifier.size(30.dp)) {
-                // TODO: ícone de "+"
-            }
-        }
-    }
-}
-
-@Composable
-private fun BottomItem(
-    modifier: Modifier,
-    label: String,
-    icon: @Composable () -> Unit,
-) {
-    Column(
-        modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(Modifier.size(28.dp)) { icon() }
-        Spacer(Modifier.height(4.dp))
-        Text(label, color = Hint, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
