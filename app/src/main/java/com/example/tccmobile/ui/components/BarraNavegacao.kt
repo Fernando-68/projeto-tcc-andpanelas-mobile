@@ -67,7 +67,7 @@ fun BarraNavegacao(
                     .horizontalScroll(scrollState),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val larguraItem = 90.dp
+                val larguraItem = 85.dp
                 
                 Spacer(modifier = Modifier.width(16.dp))
                 
@@ -75,16 +75,16 @@ fun BarraNavegacao(
                 ItemNavegacao(larguraItem, R.drawable.home, "Início", telaSelecionada == TelaNavegacao.INICIO, onInicioClick)
                 ItemNavegacao(larguraItem, R.drawable.lupa, "Buscar", telaSelecionada == TelaNavegacao.BUSCAR, onBuscarClick)
                 
-                // Espaço central muito largo para o botão verde fixo não cobrir as Comunidades
-                Spacer(modifier = Modifier.width(130.dp))
+                // Espaço central para o botão verde fixo não cobrir as Comunidades
+                // Aumentado para garantir que os itens fiquem bem distribuídos e o scroll funcione
+                Spacer(modifier = Modifier.width(100.dp))
                 
                 // Grupo 2: Comunidades e Geladeira
                 ItemNavegacao(larguraItem, R.drawable.users_alter, "Comunidades", telaSelecionada == TelaNavegacao.COMUNIDADES, onComunidadesClick)
                 ItemNavegacao(larguraItem, R.drawable.geladeira, "Geladeira", telaSelecionada == TelaNavegacao.GELADEIRA, onGeladeiraClick)
                 
-                // Espaço extra grande para "empurrar" o Chefinho IA para fora da tela inicial à direita
-                // Aumentado para 300dp para garantir que fique escondido em telas padrão
-                Spacer(modifier = Modifier.width(300.dp))
+                // Espaço extra para "esconder" o Chefinho IA para fora da tela inicial à direita
+                Spacer(modifier = Modifier.width(80.dp))
                 
                 ItemNavegacao(larguraItem, R.drawable.chat_hat, "Chefinho IA", telaSelecionada == TelaNavegacao.CHEFINHO, onChefinhoClick)
                 
